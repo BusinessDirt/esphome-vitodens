@@ -92,15 +92,11 @@ inline constexpr Point points[] = {{0x00F8, 2, 1, 0, 0},  // Kennung, Big Endian
                                    {0x5738, 1, 1, 0, 255},
                                    {0x7700, 1, 1, 0, 255},
                                    {0x7700, 2, 1, 0, 65535},
-                                   // HO2B daily gas in kWh. Yesterday first, then today.
-                                   {0x9004, 4, 1, 0, 4294967296.f},
-                                   {0x9138, 4, 1, 0, 4294967296.f},
                                    {0x9000, 4, 1, 0, 4294967296.f},
                                    {0x9134, 4, 1, 0, 4294967296.f}};
 inline constexpr unsigned count = sizeof(points) / sizeof(Point);
 
-inline constexpr unsigned gas_start = count - 4;
-inline constexpr unsigned gas_today = gas_start + 2;
+inline constexpr unsigned gas_start = count - 2;
 
 // Require two consistent samples on startup and after a decrease. Never
 // publish a partial pair or mix old and new values across a failed read.
@@ -259,9 +255,8 @@ class Reader {
   using Task = Extra::Task;
   Extra extra;
   uint32_t errors = 0, success = 0;
-  // A controller may support one daily register but not the other. Suspend
-  // only the failing automatic query until a manual read succeeds or reboot.
-  bool electricity_paused[2]{};
+  // Stop polling unsupported controllers until a successful manual read or reboot.
+  bool electricity_paused = false;
   bool begin_extra(uint32_t now, uint16_t address, uint8_t length) {
     if (index == count || !address || !ready(now) || job != Job::none || gas_next || extra.busy())
       return false;
@@ -357,10 +352,10 @@ class Reader {
   bool read_fault(uint32_t now, unsigned slot) {
     return slot < 10 && begin_extra(now, 0x7507 + slot * 9, 9);
   }
-  bool read_power(uint32_t now, bool yesterday, bool automatic = false) {
-    if (automatic && (armed || electricity_paused[yesterday]))
+  bool read_power(uint32_t now, bool automatic = false) {
+    if (automatic && (armed || electricity_paused))
       return false;
-    return begin_extra(now, yesterday ? 0x926C : 0x9268, 4);
+    return begin_extra(now, 0x9268, 4);
   }
   bool write_day(uint32_t now, unsigned group, unsigned day, const char* text) {
     const uint16_t a = Extra::timer(group, day);
@@ -395,10 +390,10 @@ class Reader {
     note(tr("Schreibzugriff gesperrt", "Writes locked"));
   }
   uint32_t gas_value() const { return gas_raw; }
-  bool probe_gas(uint32_t now, bool today_only = false) {
+  bool probe_gas(uint32_t now) {
     if (index == count || !ready(now) || armed || job != Job::none || gas_next || extra.busy())
       return false;
-    gas_next = today_only ? gas_today : gas_start;
+    gas_next = gas_start;
     return true;
   }
   bool enable(uint32_t now) {
@@ -448,9 +443,8 @@ class Reader {
       if (extra.committed())
         stop_job(tr("Ergebnis unklar. Anzeige prüfen. Gesperrt",
                     "Unknown result. Check display. Locked"));
-      if (phase == Phase::receive && index == count &&
-          (extra.address == 0x9268 || extra.address == 0x926C))
-        electricity_paused[extra.address == 0x926C] = true;
+      if (phase == Phase::receive && index == count && extra.address == 0x9268)
+        electricity_paused = true;
       extra = Extra{};
       gas_next = 0;
       connected = false;
@@ -519,8 +513,8 @@ class Reader {
               extra_reply(now);
             else
               extra.task = Task::idle;
-            if (extra.address == 0x9268 || extra.address == 0x926C)
-              electricity_paused[extra.address == 0x926C] = false;
+            if (extra.address == 0x9268)
+              electricity_paused = false;
             report(count, 0, "OK");
           }
           index = schema;

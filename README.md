@@ -32,7 +32,7 @@ For a node already configured with Wi-Fi, API, OTA, USB and board settings, merg
 
 ```yaml
 substitutions:
-  vitodens_version: v2.7.0
+  vitodens_version: v2.8.0
   vito_cycle_threshold: "6"
 
 packages:
@@ -51,7 +51,9 @@ external_components:
 
 ## Updating and rolling back
 
-Back up the node YAML and Home Assistant. For a v2.6.0 Git installation, change only `vitodens_version` to `v2.7.0`, then validate and select **Install → Wirelessly**. The German and English heating circuit labels now omit HK1 and HC1 within the child device. Check entity IDs after the update and regenerate the dashboard if needed. The schedule selector still identifies the circuit. To roll back, restore the previous package path and [release tag](https://github.com/BusinessDirt/esphome-vitodens/releases). A firmware rollback does not reverse settings already written to the boiler.
+Back up the node YAML and Home Assistant. For a v2.7.0 Git installation, change only `vitodens_version` to `v2.8.0`, then validate and select **Install → Wirelessly**. Before updating, record the entity IDs of the electricity and three gas counters. The new firmware omits the day suffix and removes previous-day readings. ESPHome may expose the renamed sensors as new entities. Verify the four energy mappings and any automations after reconnecting. Keep old statistics and avoid configuring old and new sources for the same consumption. Regenerate the dashboard using the matching template.
+
+To roll back, restore the previous package path and [release tag](https://github.com/BusinessDirt/esphome-vitodens/releases). A firmware rollback does not reverse settings already written to the boiler.
 
 Switching languages can change entity IDs and statistics associations. Check scripts, automations and dashboards after changing language. On older local installations remove the local driver include before adding the Git sections. Keep the working API key, networking and OTA configuration.
 
@@ -94,21 +96,21 @@ The only schedule addresses are the seven daily slots at eight-byte intervals be
 The [optional Home Assistant blueprint](home-assistant/holiday.yaml) temporarily lowers the normal HC1 room target. It leaves the native holiday register, hot water, reduced target and weekly schedules unchanged. Home Assistant must be available to restore the previous setting.
 
 1. Create two date-and-time helpers for departure and return and a dedicated text helper (at least 64 characters, no initial value). Leave the text helper empty. Do not edit the helpers during an active trip.
-2. [Import the blueprint](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FBusinessDirt%2Fesphome-vitodens%2Fblob%2Fv2.7.0%2Fhome-assistant%2Fholiday.yaml). Create one automation for the boiler and select the three helpers, the climate entity, the write switch and the away target.
+2. [Import the blueprint](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FBusinessDirt%2Fesphome-vitodens%2Fblob%2Fv2.8.0%2Fhome-assistant%2Fholiday.yaml). Create one automation for the boiler and select the three helpers, the climate entity, the write switch and the away target.
 3. Enabling this automation authorizes it to open the shared write lock briefly at both transitions. Test a short trip while home. It runs only in heating mode with the lock initially off. It preserves a manually changed target on return.
 4. If the helper starts with `pending|`, check the physical target and lock. An interrupted or unconfirmed operation requires manual review. Restore the desired target and clear the helper after the trip. Disabling the automation during a trip prevents automatic restoration.
 
 ## Energy and operating statistics
 
-- **Gas** — With writes locked, press **Gas diagnostic yesterday**. It reads yesterday's heating and hot water use (0x9004, 0x9138) and today's pair (0x9000, 0x9134). Compare today's sum with the boiler. Enable **Record gas consumption** only after verification. Two matching readings are needed initially and after a drop. Polling is once per minute while locked.
-- **Energy dashboard** — Use **Total gas today** as the single gas source in kWh. Heating and hot water may be added as individual gas devices. Avoid counting the same gas twice if a whole-home meter is already configured. These are boiler estimates. Home Assistant measures changes from the first observed value, so the first day may be partial.
+- **Gas** — With writes locked, press **Run gas diagnostic**. It reads the current day's heating and hot water consumption (0x9000, 0x9134). Compare today's sum with the boiler. Enable **Record gas consumption** only after verification. Two matching readings are needed initially and after a drop. Polling is once per minute while locked.
+- **Energy dashboard** — Use **Total gas** as the single gas source in kWh. Heating and hot water may be added as individual gas devices. Avoid counting the same gas twice if a whole-home meter is already configured. These are boiler estimates. Home Assistant measures changes from the first observed value, so the first day may be partial.
 - **Heat** — The estimate uses 0.001163 × L/h × positive boiler-to-return temperature difference in K. The return is calculated. Heat integration skips gaps over 35 seconds and starts at zero on boot.
 - **Efficiency** — This is the estimated water-side heat divided by boiler-reported gas energy since the first observed gas increment. It requires another 5 kWh of gas and continuous data. Daily resets and gaps restart the observation. Coarse gas increments and temperature estimates can yield values above 100%. Use this as a trend only.
 - **Cycling** — Rolling one-hour and 24-hour windows use the boiler counters. Wait a full window after boot or a counter gap over 150 seconds. Runtime per start divides operating minutes by starts over 24 hours. Zero starts gives no average. The default alert threshold is six starts per rolling hour. Adjust `vito_cycle_threshold` to the installation. It is not a manufacturer fault threshold.
 - **Communication** — The error counter covers protocol failures since boot. The success percentage compares accepted replies with accepted replies plus protocol failures. It does not measure Wi-Fi signal strength.
 - **Fault history** — Select a slot from 1 to 10 and press **Read fault history**. The result contains the raw fault code and a provisional BCD timestamp. No history is cleared.
-- **Electricity** — Under **Vitodens Boiler and hydraulics**, use **Electricity today** (German **Stromverbrauch heute**) for the boiler under individual electrical devices in Home Assistant Energy. Leave instantaneous power blank. Do not add a second grid source. **Electricity yesterday** is for comparison only. The first day may show only the increase since setup.
-- **Electricity polling** — Today's register (0x9268) is queried every minute and yesterday's (0x926C) every five minutes. The driver converts integer Wh to kWh and confirms a drop before publishing a new daily cycle. It skips automatic reads while unlocked or busy. A communication failure during an electricity query pauses automatic reads of that register until a successful manual read or reboot. The manual read buttons still expose raw Wh. Values above 24,000 Wh per day are filtered as implausible for this residential boiler.
+- **Electricity** — Under **Vitodens Boiler and hydraulics**, use **Electricity** (German **Stromverbrauch**) for the boiler under individual electrical devices in Home Assistant Energy. Leave instantaneous power blank. Do not add a second grid source. View previous days in Home Assistant. The counters still reset daily and the recorder must include the sensors. Unrecorded periods are not backfilled. The first day may show only the increase since setup.
+- **Electricity polling** — The current day register (0x9268) is queried every minute. The driver converts integer Wh to kWh and confirms a drop before publishing a new daily cycle. It skips automatic reads while unlocked or busy. A communication failure during an electricity query pauses automatic reads of that register until a successful manual read or reboot. The manual read button still exposes raw Wh. Values above 24,000 Wh per day are filtered as implausible for this residential boiler.
 
 ## Troubleshooting
 

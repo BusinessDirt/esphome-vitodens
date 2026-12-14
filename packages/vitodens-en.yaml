@@ -81,9 +81,9 @@ binary_sensor:
     device_class: problem
 
 sensor:
-  # Only the current day is a resetting counter. Yesterday is display-only.
+  # The boiler resets daily. Home Assistant records increases across cycles.
   - platform: template
-    name: "Electricity today"
+    name: "Electricity"
     id: vito_electric_today
     device_id: vito_boiler
     update_interval: never
@@ -93,17 +93,6 @@ sensor:
     accuracy_decimals: 3
     filters:
       - timeout: 8min
-  - platform: template
-    name: "Electricity yesterday"
-    id: vito_electric_yesterday
-    device_id: vito_boiler
-    update_interval: never
-    unit_of_measurement: "kWh"
-    device_class: energy
-    accuracy_decimals: 3
-    filters:
-      - timeout: 20min
-
   # Counter deltas need a complete window before they are reported.
   - platform: template
     name: "Burner starts last hour"
@@ -352,7 +341,7 @@ sensor:
     accuracy_decimals: 3
 
   - platform: template
-    name: "Heating gas today"
+    name: "Heating gas"
     id: vito_gas_heating
     device_id: vito_gas
     update_interval: never
@@ -363,7 +352,7 @@ sensor:
     filters:
       - timeout: 8min
   - platform: template
-    name: "Hot water gas today"
+    name: "Hot water gas"
     id: vito_gas_water
     device_id: vito_gas
     update_interval: never
@@ -374,7 +363,7 @@ sensor:
     filters:
       - timeout: 8min
   - platform: template
-    name: "Total gas today"
+    name: "Total gas"
     id: vito_gas_total
     device_id: vito_gas
     update_interval: never
@@ -401,7 +390,7 @@ text_sensor:
     entity_category: diagnostic
     update_interval: never
   - platform: template
-    name: "Gas diagnostic today"
+    name: "Gas diagnostic"
     id: vito_gas_check
     device_id: vito_gas
     entity_category: diagnostic
@@ -622,19 +611,13 @@ button:
                                                  id(vito_slot).active_index().value_or(99)))
             id(vito_history).publish_state("Request rejected");
   - platform: template
-    name: "Read electricity today"
+    name: "Read electricity"
     on_press:
       - lambda: |-
-          if (!vitodens::controller().read_power(millis(), false))
+          if (!vitodens::controller().read_power(millis()))
             id(vito_electric).publish_state("Request rejected");
   - platform: template
-    name: "Read electricity yesterday"
-    on_press:
-      - lambda: |-
-          if (!vitodens::controller().read_power(millis(), true))
-            id(vito_electric).publish_state("Request rejected");
-  - platform: template
-    name: "Gas diagnostic yesterday"
+    name: "Run gas diagnostic"
     entity_category: diagnostic
     on_press:
       - lambda: |-
@@ -647,17 +630,13 @@ interval:
   - interval: 60s
     startup_delay: 30s
     then:
-      - lambda: vitodens::controller().read_power(millis(), false, true);
-  - interval: 5min
-    startup_delay: 45s
-    then:
-      - lambda: vitodens::controller().read_power(millis(), true, true);
+      - lambda: vitodens::controller().read_power(millis(), true);
   - interval: 60s
     startup_delay: 15s
     then:
       - lambda: |-
           if (id(vito_gas_enabled).state)
-            vitodens::controller().probe_gas(millis(), true);
+            vitodens::controller().probe_gas(millis());
   - interval: 10ms
     then:
       - lambda: |-
@@ -734,8 +713,6 @@ interval:
                   const float kwh = electricity.update(raw);
                   if (std::isfinite(kwh))
                     id(vito_electric_today).publish_state(kwh);
-                } else if (a == 0x926C) {
-                  id(vito_electric_yesterday).publish_state(vitodens::electricity_kwh(raw));
                 }
                 snprintf(line, sizeof(line), "0x%04X | %lu", a, (unsigned long)raw);
                 id(vito_electric).publish_state(line);
@@ -772,12 +749,9 @@ interval:
                 return;
               }
               const uint32_t raw = reader.gas_value();
-              const bool today = i >= vitodens::gas_today;
-              const bool heating = (i - vitodens::gas_start) % 2 == 0;
-              ESP_LOGI("gas", "%s %s 0x%04X Raw value %lu", today ? "Today" : "Yesterday",
-                       heating ? "Heating" : "Hot water", addr, (unsigned long)raw);
-              if (!today)
-                return;
+              const bool heating = i == vitodens::gas_start;
+              ESP_LOGI("gas", "%s 0x%04X Raw value %lu", heating ? "Heating" : "Hot water",
+                       addr, (unsigned long)raw);
               if (heating) {
                 gas_h = raw;
                 got_h = true;

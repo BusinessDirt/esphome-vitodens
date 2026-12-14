@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.8.0
+
+- Remove previous-day electricity and gas requests, the previous-day electricity sensor and its button.
+- Shorten German and English daily counter names. The four energy counters retain kWh units and daily reset handling. Gas diagnostics now read the current pair only.
+- Update both dashboard templates. Record existing entity IDs before upgrading and check Energy settings after installation. No historical statistics are deleted by this release.
+
 ## v2.7.0
 
 - Add automatic electricity readings in kWh for today and yesterday. Use only today in Home Assistant Energy. Raw diagnostics remain available.

@@ -27,7 +27,7 @@ for group, items in package.items():
         if 'name' in item:
             domain = 'sensor' if group == 'text_sensor' else group
             names[f'{domain}.custom_{len(names)}'] = 'Test ' + item['name']
-assert len(names) == 66
+assert len(names) == 64
 devices = {item['id'] for item in package['esphome']['devices'] if item['relation'] == 'child'}
 assert len(devices) == 5
 groups = {item['name']: item.get('device_id') for items in package.values()
@@ -38,12 +38,13 @@ assert len(circuit) == 14 and all(not n.startswith(('HK1 ', 'HC1 ')) for n in ci
 assert groups[label('Raum-Solltemperatur')] == 'vito_hk1'
 assert groups[label('Betriebsart wählen')] == 'vito_hk1'
 energy = {item['id']: item for item in package['sensor']}
-for key in ('vito_electric_today', 'vito_electric_yesterday'):
-    assert energy[key]['device_id'] == 'vito_boiler'
+assert 'vito_electric_yesterday' not in energy
+assert not any(re.search(r'\b(heute|gestern|vortag|today|yesterday)\b', n, re.I) for n in names.values())
+for key in ('vito_electric_today', 'vito_gas_total', 'vito_gas_heating', 'vito_gas_water'):
     assert energy[key]['unit_of_measurement'] == 'kWh'
     assert energy[key]['device_class'] == 'energy'
-assert energy['vito_electric_today']['state_class'] == 'total_increasing'
-assert 'state_class' not in energy['vito_electric_yesterday']
+    assert energy[key]['state_class'] == 'total_increasing'
+assert energy['vito_electric_today']['device_id'] == 'vito_boiler'
 assert groups[label('Optolink Verbindung')] is None
 assert groups[label('Warmwasserspeicher Steuerung')] == 'vito_dhw_device'
 assert groups[label('Wärmeleistung geschätzt')] == 'vito_boiler'

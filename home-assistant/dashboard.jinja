@@ -5,11 +5,9 @@
   'read_day': 'button.Zeitprogramm lesen',
   'apply_day': 'button.Zeitprogramm übernehmen',
   'read_error': 'button.Fehlerspeicher lesen',
-  'electric_today': 'sensor.Stromverbrauch heute',
-  'electric_yesterday': 'sensor.Stromverbrauch gestern',
-  'today_power': 'button.Stromverbrauch heute lesen',
-  'past_power': 'button.Stromverbrauch gestern lesen',
-  'gas_button': 'button.Gasdiagnose Vortag',
+  'electric_today': 'sensor.Stromverbrauch',
+  'today_power': 'button.Stromverbrauch lesen',
+  'gas_button': 'button.Gasdiagnose starten',
   'vito_cycling': 'binary_sensor.Häufiges Takten',
   'vito_hour': 'sensor.Brennerstarts letzte Stunde',
   'vito_day': 'sensor.Brennerstarts letzte 24 Stunden',
@@ -47,10 +45,10 @@
   'slope': 'sensor.Heizkennlinie Neigung',
   'level': 'sensor.Heizkennlinie Niveau',
   'target': 'sensor.Kessel-Solltemperatur',
-  'gas_h': 'sensor.Gasverbrauch Heizung heute',
-  'gas_w': 'sensor.Gasverbrauch Warmwasser heute',
-  'gas_total': 'sensor.Gasverbrauch Gesamt heute',
-  'gas_check': 'sensor.Gasdiagnose heute',
+  'gas_h': 'sensor.Gasverbrauch Heizung',
+  'gas_w': 'sensor.Gasverbrauch Warmwasser',
+  'gas_total': 'sensor.Gasverbrauch Gesamt',
+  'gas_check': 'sensor.Gasdiagnose',
   'gas_enabled': 'switch.Gasverbrauch erfassen',
   'kw': 'sensor.Wärmeleistung geschätzt',
   'kwh': 'sensor.Wärmemenge seit Neustart geschätzt',
@@ -199,7 +197,7 @@ views:
             columns: 2
             square: false
             cards:
-{% for key, label in [('starts','Starts heute'), ('hours','Laufzeit heute')] %}
+{% for key, label in [('starts','Tagesstarts'), ('hours','Tageslaufzeit')] %}
               - type: statistic
                 name: {{ label }}
                 entity: {{ e[key] }}
@@ -226,7 +224,7 @@ views:
       - type: vertical-stack
         cards:
           - type: statistic
-            name: Wärme heute (geschätzt)
+            name: Tageswärme (geschätzt)
             entity: {{ e.kwh }}
             stat_type: change
             period:
@@ -240,7 +238,7 @@ views:
           - type: markdown
             content: "Schätzung aus Kesseltemperatur, berechnetem Rücklauf und Volumenstrom. Messlücken werden ausgelassen. Kein Gaszähler."
       - type: entities
-        title: Gasverbrauch heute
+        title: Gasverbrauch
         show_header_toggle: false
         entities:
           - {{ e.gas_total }}
@@ -261,7 +259,6 @@ views:
         title: Betriebsanalyse
         entities:
           - {{ e.electric_today }}
-          - {{ e.electric_yesterday }}
           - {{ e.vito_cycling }}
           - {{ e.vito_hour }}
           - {{ e.vito_day }}
@@ -318,7 +315,6 @@ views:
           - {{ e.read_error }}
           - {{ e.vito_history }}
           - {{ e.today_power }}
-          - {{ e.past_power }}
           - {{ e.vito_electric }}
           - {{ e.gas_button }}
       - type: conditional

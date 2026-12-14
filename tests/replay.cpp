@@ -123,7 +123,7 @@ int main() {
     step(20, r);
     assert(f.tx == Bytes{6} && reader.gas_value() == 0x04030201);
   }
-  assert(reader.probe_gas(t, true));
+  assert(reader.probe_gas(t));
   step(250);
   assert(f.tx.size() == 8 && f.tx[3] == 1 && f.tx[4] == 0x90 && f.tx[5] == 0);
   step(20, {65, 9, 1, 1, 0x90, 0, 4, 17, 0, 0, 0, 0xB0});
@@ -131,8 +131,8 @@ int main() {
   step(250);
   assert(f.tx.size() == 8 && f.tx[3] == 1 && f.tx[4] == 0x91 && f.tx[5] == 0x34);
   step(1900);
-  assert(std::isnan(results[gas_today + 1]) && std::isnan(results[0]));
-  assert(!reader.probe_gas(t, true));
+  assert(std::isnan(results[gas_start + 1]) && std::isnan(results[0]));
+  assert(!reader.probe_gas(t));
   step(5000);
   handshake();
   // Schema must be confirmed again after a timeout.

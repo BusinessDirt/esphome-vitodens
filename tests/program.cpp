@@ -62,7 +62,7 @@ int main() {
   b.step(210);
   assert(b.tx[4] == 0x75 && b.tx[5] == 0x58);
   b.block({1, 32, 38, 1, 1, 3, 16, 16, 16});
-  assert(b.r.read_power(b.now, false));
+  assert(b.r.read_power(b.now));
   b.step(210);
   assert(b.tx[4] == 0x92 && b.tx[5] == 0x68);
   b.block({42, 0, 0, 0});

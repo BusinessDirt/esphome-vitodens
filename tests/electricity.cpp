@@ -26,27 +26,24 @@ int main() {
 
   Bench b;
   b.start();
-  assert(b.r.enable(b.now) && !b.r.read_power(b.now, false, true));
+  assert(b.r.enable(b.now) && !b.r.read_power(b.now, true));
   b.r.lock();
-  assert(b.r.read_power(b.now, false, true));
+  assert(b.r.read_power(b.now, true));
   b.step(210);
   assert(b.tx[3] == 1 && b.tx[4] == 0x92 && b.tx[5] == 0x68 && b.tx[6] == 4);
   b.block({0x34, 0x01, 0, 0});
   assert(electricity_wh(b.r.payload()) == 308);
-  assert(b.r.read_power(b.now, true, true));
+  assert(b.r.read_power(b.now, true));
   b.step(210);
-  assert(b.tx[4] == 0x92 && b.tx[5] == 0x6C);
+  assert(b.tx[4] == 0x92 && b.tx[5] == 0x68);
   b.step(1900);
   reconnect(b);
-  assert(!b.r.read_power(b.now, true, true));
-  assert(b.r.read_power(b.now, false, true));
-  b.step(210);
-  b.block({0x35, 0x01, 0, 0});
-  assert(b.r.read_power(b.now, true));
+  assert(!b.r.read_power(b.now, true));
+  assert(b.r.read_power(b.now));
   b.step(210);
   b.block({0x09, 0x03, 0, 0});
   assert(electricity_wh(b.r.payload()) == 777);
-  assert(b.r.read_power(b.now, true, true));
+  assert(b.r.read_power(b.now, true));
   assert(b.writes == 0);
   puts("PASS: electricity polling, units, midnight reset, timeouts and manual recovery");
 }

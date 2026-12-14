@@ -5,11 +5,9 @@
   'read_day': 'button.Read schedule',
   'apply_day': 'button.Apply schedule',
   'read_error': 'button.Read fault history',
-  'electric_today': 'sensor.Electricity today',
-  'electric_yesterday': 'sensor.Electricity yesterday',
-  'today_power': 'button.Read electricity today',
-  'past_power': 'button.Read electricity yesterday',
-  'gas_button': 'button.Gas diagnostic yesterday',
+  'electric_today': 'sensor.Electricity',
+  'today_power': 'button.Read electricity',
+  'gas_button': 'button.Run gas diagnostic',
   'vito_cycling': 'binary_sensor.Frequent cycling',
   'vito_hour': 'sensor.Burner starts last hour',
   'vito_day': 'sensor.Burner starts last 24 hours',
@@ -47,10 +45,10 @@
   'slope': 'sensor.Heating curve slope',
   'level': 'sensor.Heating curve offset',
   'target': 'sensor.Boiler target temperature',
-  'gas_h': 'sensor.Heating gas today',
-  'gas_w': 'sensor.Hot water gas today',
-  'gas_total': 'sensor.Total gas today',
-  'gas_check': 'sensor.Gas diagnostic today',
+  'gas_h': 'sensor.Heating gas',
+  'gas_w': 'sensor.Hot water gas',
+  'gas_total': 'sensor.Total gas',
+  'gas_check': 'sensor.Gas diagnostic',
   'gas_enabled': 'switch.Record gas consumption',
   'kw': 'sensor.Estimated heat output',
   'kwh': 'sensor.Estimated heat since boot',
@@ -199,7 +197,7 @@ views:
             columns: 2
             square: false
             cards:
-{% for key, label in [('starts','Starts today'), ('hours','Runtime today')] %}
+{% for key, label in [('starts','Daily starts'), ('hours','Daily runtime')] %}
               - type: statistic
                 name: {{ label }}
                 entity: {{ e[key] }}
@@ -226,7 +224,7 @@ views:
       - type: vertical-stack
         cards:
           - type: statistic
-            name: Heat today (estimated)
+            name: Daily heat (estimated)
             entity: {{ e.kwh }}
             stat_type: change
             period:
@@ -240,7 +238,7 @@ views:
           - type: markdown
             content: "Estimated from boiler temperature, calculated return and flow. Gaps are omitted. This measures heat output."
       - type: entities
-        title: Gas today
+        title: Gas
         show_header_toggle: false
         entities:
           - {{ e.gas_total }}
@@ -261,7 +259,6 @@ views:
         title: Operating statistics
         entities:
           - {{ e.electric_today }}
-          - {{ e.electric_yesterday }}
           - {{ e.vito_cycling }}
           - {{ e.vito_hour }}
           - {{ e.vito_day }}
@@ -318,7 +315,6 @@ views:
           - {{ e.read_error }}
           - {{ e.vito_history }}
           - {{ e.today_power }}
-          - {{ e.past_power }}
           - {{ e.vito_electric }}
           - {{ e.gas_button }}
       - type: conditional
