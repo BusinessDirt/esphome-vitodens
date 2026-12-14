@@ -1,5 +1,15 @@
 # Changelog
 
+## v2.6.0
+
+This release combines the planned 2.5 analytics and 2.6 controller features. Upgrade directly from v2.4.0. Keep the existing package path for German.
+
+- Add rolling one-hour and 24-hour burner statistics, a configurable cycling threshold, heat-to-gas estimate and Optolink protocol counters.
+- Add experimental daily schedule reads and guarded edits for HC1, hot water and circulation. Require a recent snapshot, compare before sending and verify afterwards.
+- Add manual fault history and raw electricity queries. Energy units for electricity remain unconfirmed.
+- Add the optional Home Assistant holiday setback blueprint. It changes the normal room target only and requires explicit installation.
+- Add an English firmware package and dashboard, a new installation guide, C++ formatting rules and simulation coverage. Both languages compile in CI.
+
 ## v2.4.0
 
 - Add the Vitodens Gasverbrauch child with opt-in polling and three daily kWh sensors.

@@ -34,7 +34,8 @@ int main() {
     step(20, {6});
     step(10);
     assert(f.tx == Bytes({65, 5, 0, 1, 0, 248, 2, 0}));
-    for (auto b : Bytes{6, 65, 7, 1, 1, 0, 248, 2, 32, 203, 238}) step(5, {b});
+    for (auto b : Bytes{6, 65, 7, 1, 1, 0, 248, 2, 32, 203, 238})
+      step(5, {b});
     assert(f.tx == Bytes{6} && results[0] == 0x20cb);
   };
   step(4000);
@@ -65,31 +66,40 @@ int main() {
   const unsigned start = t;
   while (t - start < 620000) {
     step(10);
-    if (f.tx.size() != 8) continue;
+    if (f.tx.size() != 8)
+      continue;
     assert(f.tx[0] == 65 && f.tx[1] == 5 && !f.tx[2] && f.tx[3] == 1);
     uint8_t sum = 0;
-    for (int j = 1; j < 7; j++) sum += f.tx[j];
+    for (int j = 1; j < 7; j++)
+      sum += f.tx[j];
     assert(sum == f.tx[7]);
     unsigned i = 1;
-    while (i <= schema && points[i].address != (f.tx[4] * 256 + f.tx[5])) ++i;
+    while (i <= schema && points[i].address != (f.tx[4] * 256 + f.tx[5]))
+      ++i;
     assert(i <= schema && points[i].bytes == f.tx[6]);
-    if (i >= 13 && i <= 19) assert(seen[schema] >= 2);
-    if (!seen[i]) assert(t - start < 12000);
+    if (i >= 13 && i <= 19)
+      assert(seen[schema] >= 2);
+    if (!seen[i])
+      assert(t - start < 12000);
     if (seen[i] && i < schema) {
       auto delta = t - last[i];
       assert(delta >= periods[i] * 1000 && delta < periods[i] * 1000 + 3000);
-      if (delta > worst[i]) worst[i] = delta;
+      if (delta > worst[i])
+        worst[i] = delta;
     }
     last[i] = t;
     ++seen[i];
     auto n = points[i].bytes;
     Bytes r{65, uint8_t(n + 5), 1, 1, f.tx[4], f.tx[5], n};
-    for (unsigned j = 0; j < n; j++) r.push_back(uint8_t(data[i] >> (8 * j)));
+    for (unsigned j = 0; j < n; j++)
+      r.push_back(uint8_t(data[i] >> (8 * j)));
     sum = 0;
-    for (unsigned j = 1; j < r.size(); j++) sum += r[j];
+    for (unsigned j = 1; j < r.size(); j++)
+      sum += r[j];
     r.push_back(sum);
     step(20, {6});
-    for (auto b : r) step(5, {b});
+    for (auto b : r)
+      step(5, {b});
     assert(f.tx == Bytes{6} && std::isfinite(results[i]));
   }
   for (unsigned i = 1; i <= schema; i++) {
@@ -107,7 +117,8 @@ int main() {
     assert(f.tx[4] * 256 + f.tx[5] == points[i].address);
     Bytes r{65, 9, 1, 1, f.tx[4], f.tx[5], 4, 1, 2, 3, 4};
     uint8_t sum = 0;
-    for (unsigned j = 1; j < r.size(); j++) sum += r[j];
+    for (unsigned j = 1; j < r.size(); j++)
+      sum += r[j];
     r.push_back(sum);
     step(20, r);
     assert(f.tx == Bytes{6} && reader.gas_value() == 0x04030201);
@@ -125,7 +136,7 @@ int main() {
   step(5000);
   handshake();
   // Schema must be confirmed again after a timeout.
-  for (int j=0; j<2; ++j) {
+  for (int j = 0; j < 2; ++j) {
     step(3500);
     assert(f.tx.size() == 8 && f.tx[4] == 0x77);
     step(20, {65, 6, 1, 1, 0x77, 0, 1, 2, 0x82});
@@ -133,11 +144,15 @@ int main() {
   assert(reader.enable(t) && !reader.probe_gas(t));
   reader.lock();
   for (int j = 0; j < 3; j++) {
-    for (int k = 0; k < 700 && f.tx.size() != 8; k++) step(10);
+    for (int k = 0; k < 700 && f.tx.size() != 8; k++)
+      step(10);
     assert(f.tx.size() == 8);
-    if (j == 0) step(20, {65, 7, 1, 1, 8, 0, 2, 0, 0, 0});
-    if (j == 1) step(1900);
-    if (j == 2) step(20, {0x15});
+    if (j == 0)
+      step(20, {65, 7, 1, 1, 8, 0, 2, 0, 0, 0});
+    if (j == 1)
+      step(1900);
+    if (j == 2)
+      step(20, {0x15});
     assert(std::isnan(results[0]));
     step(5000);
     handshake();

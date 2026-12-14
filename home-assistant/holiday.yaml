@@ -1,0 +1,151 @@
+blueprint:
+  name: Vitodens holiday setback
+  description: >-
+    Optional HC1 normal target setback. Enabling this automation authorizes it
+    to briefly enable the shared write switch at departure and return.
+    Use a dedicated text helper without an initial value. Leave Home Assistant
+    running and verify the return temperature on the boiler.
+  domain: automation
+  input:
+    departure:
+      name: Departure date and time
+      selector:
+        entity:
+          filter:
+            - domain: input_datetime
+    arrival:
+      name: Return date and time
+      selector:
+        entity:
+          filter:
+            - domain: input_datetime
+    snapshot:
+      name: Dedicated text helper for the original target and transaction state
+      selector:
+        entity:
+          filter:
+            - domain: input_text
+    thermostat:
+      name: Home heating / Heizung Haus
+      selector:
+        entity:
+          filter:
+            - domain: climate
+    lock:
+      name: Allow writes for 5 minutes / Schreibfreigabe 5 Minuten
+      selector:
+        entity:
+          filter:
+            - domain: switch
+    away:
+      name: Normal room target during absence (°C)
+      selector:
+        number:
+          min: 12
+          max: 22
+          step: 1
+          mode: box
+
+mode: single
+max_exceeded: silent
+triggers:
+  - trigger: time_pattern
+    minutes: "/1"
+variables:
+  start_id: !input departure
+  end_id: !input arrival
+  memory: !input snapshot
+  climate_id: !input thermostat
+  write_switch: !input lock
+  away_target: !input away
+  depart: "{{ as_timestamp(states(start_id), 0) }}"
+  arrive: "{{ as_timestamp(states(end_id), 0) }}"
+  current: "{{ state_attr(climate_id, 'temperature') | float(-1) }}"
+  saved: "{{ states(memory) }}"
+  parts: "{{ saved.split('|') }}"
+  trip: "{{ 'trip-' ~ (depart | int) }}"
+  leaving: "{{ depart <= as_timestamp(now()) < arrive }}"
+conditions:
+  - condition: template
+    value_template: >-
+      {{ depart > 0 and arrive > depart and has_value(memory)
+         and is_state(climate_id, 'heat') and is_state(write_switch, 'off')
+         and 3 <= current <= 37 and current == current | int
+         and device_id(climate_id) is not none
+         and config_entry_id(climate_id) is not none
+         and config_entry_id(climate_id) == config_entry_id(write_switch) }}
+actions:
+  # Store intent before sending. A failed operation is never replayed automatically.
+  - choose:
+      - conditions: >-
+          {{ leaving and (saved == '' or
+             (saved.startswith('done-') and saved != 'done-' ~ trip))
+             and current > away_target }}
+        sequence:
+          - action: input_text.set_value
+            target:
+              entity_id: !input snapshot
+            data:
+              value: "{{ 'pending|' ~ trip ~ '|' ~ current ~ '|' ~ away_target }}"
+      - conditions: >-
+          {{ not leaving and as_timestamp(now()) >= arrive
+             and parts | length == 4 and parts[0] == 'active' and parts[1] == trip
+             and 3 <= parts[2] | float(-1) <= 37 }}
+        sequence:
+          - if: "{{ current != parts[3] | float(-1) }}"
+            then:
+              - action: input_text.set_value
+                target:
+                  entity_id: !input snapshot
+                data:
+                  value: "{{ 'done-' ~ trip }}"
+              - action: persistent_notification.create
+                data:
+                  message: "Vitodens target changed during absence. Check the target. Manual setting preserved."
+              - stop: Manual override
+          - action: input_text.set_value
+            target:
+              entity_id: !input snapshot
+            data:
+              value: "{{ 'pending|' ~ trip ~ '|' ~ parts[2] ~ '|' ~ parts[3] }}"
+    default:
+      - stop: No transition due
+  - variables:
+      target_temp: "{{ away_target if leaving else parts[2] | float }}"
+  - action: switch.turn_on
+    continue_on_error: true
+    target:
+      entity_id: !input lock
+  - wait_template: "{{ is_state(write_switch, 'on') }}"
+    timeout: "00:00:05"
+    continue_on_timeout: true
+  - if: >-
+      {{ wait.completed and is_state(climate_id, 'heat')
+         and state_attr(climate_id, 'temperature') == current }}
+    then:
+      - action: climate.set_temperature
+        continue_on_error: true
+        target:
+          entity_id: !input thermostat
+        data:
+          temperature: "{{ target_temp }}"
+      - wait_template: "{{ state_attr(climate_id, 'temperature') == target_temp }}"
+        timeout: "00:00:12"
+        continue_on_timeout: true
+  - action: switch.turn_off
+    continue_on_error: true
+    target:
+      entity_id: !input lock
+  - if: "{{ state_attr(climate_id, 'temperature') == target_temp }}"
+    then:
+      - action: input_text.set_value
+        target:
+          entity_id: !input snapshot
+        data:
+          value: >-
+            {{ 'active|' ~ trip ~ '|' ~ current ~ '|' ~ away_target
+               if leaving else 'done-' ~ trip }}
+    else:
+      - action: persistent_notification.create
+        data:
+          message: "Vitodens holiday change unconfirmed. Verify the boiler, lock writes and review the pending text helper before trying again."

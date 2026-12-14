@@ -2,6 +2,27 @@
 {% set anchor = '' -%}
 {% set overrides = {} -%}
 {% set wanted = {
+  'read_day': 'button.Zeitprogramm lesen',
+  'apply_day': 'button.Zeitprogramm übernehmen',
+  'read_error': 'button.Fehlerspeicher lesen',
+  'today_power': 'button.Stromverbrauch heute lesen',
+  'past_power': 'button.Stromverbrauch gestern lesen',
+  'gas_button': 'button.Gasdiagnose Vortag',
+  'vito_cycling': 'binary_sensor.Häufiges Takten',
+  'vito_hour': 'sensor.Brennerstarts letzte Stunde',
+  'vito_day': 'sensor.Brennerstarts letzte 24 Stunden',
+  'vito_minutes': 'sensor.Laufzeit pro Start letzte 24 Stunden',
+  'vito_efficiency': 'sensor.Wirkungsgrad geschätzt',
+  'vito_errors': 'sensor.Optolink Fehler seit Neustart',
+  'vito_quality': 'sensor.Optolink Erfolgsquote seit Neustart',
+  'vito_plan': 'sensor.Zeitprogramm gelesen',
+  'vito_history': 'sensor.Fehlerspeicher',
+  'vito_electric': 'sensor.Stromverbrauch Rohwert',
+  'vito_draft': 'text.Zeitprogramm Entwurf',
+  'vito_group': 'select.Zeitprogramm Bereich',
+  'vito_weekday': 'select.Zeitprogramm Tag',
+  'vito_slot': 'select.Fehlerspeicher Eintrag',
+
   'link': 'binary_sensor.Optolink Verbindung',
   'burner': 'binary_sensor.Brenner aktiv (aus Modulation)',
   'charge': 'binary_sensor.Speicherladepumpe',
@@ -229,6 +250,16 @@ views:
           - entity: {{ e.pump }}
             name: Pumpe
       - type: entities
+        title: Betriebsanalyse
+        entities:
+          - {{ e.vito_cycling }}
+          - {{ e.vito_hour }}
+          - {{ e.vito_day }}
+          - {{ e.vito_minutes }}
+          - {{ e.vito_efficiency }}
+          - {{ e.vito_errors }}
+          - {{ e.vito_quality }}
+      - type: entities
         title: Konfiguration
         entities:
           - {{ e.circuits }}
@@ -264,5 +295,33 @@ views:
             - {{ e[key] }}
 {% endfor %}
 {% endfor %}
+      - type: entities
+        title: Diagnose und Zeitprogramme
+        show_header_toggle: false
+        entities:
+          - {{ e.vito_group }}
+          - {{ e.vito_weekday }}
+          - {{ e.read_day }}
+          - {{ e.vito_plan }}
+          - {{ e.vito_draft }}
+          - {{ e.vito_slot }}
+          - {{ e.read_error }}
+          - {{ e.vito_history }}
+          - {{ e.today_power }}
+          - {{ e.past_power }}
+          - {{ e.vito_electric }}
+          - {{ e.gas_button }}
+      - type: conditional
+        conditions:
+          - entity: {{ e.link }}
+            state: "on"
+          - entity: {{ e.unlock }}
+            state: "on"
+        card:
+          type: entities
+          entities:
+            - entity: {{ e.apply_day }}
+              confirmation:
+                text: "Zeitprogramm für den ausgewählten Tag ersetzen?"
 {% endif %}
 {% endif %}

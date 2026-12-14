@@ -1,9 +1,10 @@
-#include "../components/vitodens/vitodens.h"
 #include <cassert>
+
+#include "../components/vitodens/vitodens.h"
 int main() {
   using namespace vitodens;
-  static_assert(points[gas_start].address == 0x9004 && points[gas_start+1].address == 0x9138);
-  static_assert(points[gas_today].address == 0x9000 && points[gas_today+1].address == 0x9134);
+  static_assert(points[gas_start].address == 0x9004 && points[gas_start + 1].address == 0x9138);
+  static_assert(points[gas_today].address == 0x9000 && points[gas_today + 1].address == 0x9134);
   GasDay g;
   assert(!g.update(31, 8));
   assert(g.update(31, 8) && g.total() == 39);

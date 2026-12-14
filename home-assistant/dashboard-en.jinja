@@ -1,0 +1,327 @@
+{# Optional: Set the Optolink connection entity ID and overrides. #}
+{% set anchor = '' -%}
+{% set overrides = {} -%}
+{% set wanted = {
+  'read_day': 'button.Read schedule',
+  'apply_day': 'button.Apply schedule',
+  'read_error': 'button.Read fault history',
+  'today_power': 'button.Read electricity today',
+  'past_power': 'button.Read electricity yesterday',
+  'gas_button': 'button.Gas diagnostic yesterday',
+  'vito_cycling': 'binary_sensor.Frequent cycling',
+  'vito_hour': 'sensor.Burner starts last hour',
+  'vito_day': 'sensor.Burner starts last 24 hours',
+  'vito_minutes': 'sensor.Runtime per start last 24 hours',
+  'vito_efficiency': 'sensor.Estimated efficiency',
+  'vito_errors': 'sensor.Optolink errors since boot',
+  'vito_quality': 'sensor.Optolink success rate since boot',
+  'vito_plan': 'sensor.Schedule readback',
+  'vito_history': 'sensor.Fault history',
+  'vito_electric': 'sensor.Electricity raw value',
+  'vito_draft': 'text.Schedule draft',
+  'vito_group': 'select.Schedule circuit',
+  'vito_weekday': 'select.Schedule weekday',
+  'vito_slot': 'select.Fault history slot',
+
+  'link': 'binary_sensor.Optolink connection',
+  'burner': 'binary_sensor.Burner active (from modulation)',
+  'charge': 'binary_sensor.Cylinder charging pump',
+  'circ': 'binary_sensor.Circulation pump',
+  'eco': 'binary_sensor.HC1 Economy mode',
+  'party': 'binary_sensor.HC1 Party mode',
+  'fault': 'binary_sensor.Burner fault',
+  'outside': 'sensor.Outside temperature',
+  'boiler': 'sensor.Boiler temperature',
+  'tank': 'sensor.Hot water cylinder',
+  'exhaust': 'sensor.Flue gas temperature',
+  'return_temp': 'sensor.Calculated return temperature',
+  'modulation': 'sensor.Burner modulation',
+  'pump': 'sensor.Pump level',
+  'starts': 'sensor.Burner starts',
+  'hours': 'sensor.Burner operating hours',
+  'tank_target': 'sensor.Hot water target',
+  'normal': 'sensor.HC1 Room target',
+  'reduced': 'sensor.HC1 Reduced room target',
+  'slope': 'sensor.HC1 Heating curve slope',
+  'level': 'sensor.HC1 Heating curve offset',
+  'target': 'sensor.Boiler target temperature',
+  'gas_h': 'sensor.Heating gas today',
+  'gas_w': 'sensor.Hot water gas today',
+  'gas_total': 'sensor.Total gas today',
+  'gas_check': 'sensor.Gas diagnostic today',
+  'gas_enabled': 'switch.Record gas consumption',
+  'kw': 'sensor.Estimated heat output',
+  'kwh': 'sensor.Estimated heat since boot',
+  'flow': 'sensor.Volume flow',
+  'circuits': 'sensor.Heating circuits',
+  'scheme': 'sensor.System layout',
+  'mode': 'sensor.HC1 Operating mode',
+  'error': 'sensor.Burner controller error',
+  'status': 'sensor.Write status',
+  'dhw': 'water_heater.Hot water control',
+  'heat': 'climate.Home heating',
+  'set_mode': 'select.HC1 Select operating mode',
+  'unlock': 'switch.Allow writes for 5 minutes',
+  'set_eco': 'switch.HC1 Set economy mode',
+  'set_party': 'switch.HC1 Set party mode',
+  'set_reduced': 'number.HC1 Set reduced room target',
+  'set_slope': 'number.HC1 Set slope',
+  'set_level': 'number.HC1 Set offset'
+} -%}
+{% set candidates = [anchor] if anchor else states.binary_sensor | selectattr('name', 'search', 'Optolink connection$') | map(attribute='entity_id') | list -%}
+{% set dev = config_entry_id(candidates[0]) if candidates | length == 1 else none -%}
+{% if not dev -%}
+Set anchor above to the Optolink connection entity ID.
+Found: {{ candidates | join(', ') or 'no matching device' }}
+{% else -%}
+{% set pool = namespace(ids=[]) -%}
+{% for eid in integration_entities('esphome') if config_entry_id(eid) == dev -%}
+{% set pool.ids = pool.ids + [eid] -%}
+{% endfor -%}
+{% set ids = pool.ids -%}
+{% set ns = namespace(found={}, errors=[]) -%}
+{% for key, spec in wanted.items() -%}
+{% set domain, label = spec.split('.', 1) -%}
+{% set manual = candidates[0] if key == 'link' else overrides.get(key) -%}
+{% set matches = namespace(ids=[]) -%}
+{% for eid in ids if eid.startswith(domain ~ '.') -%}
+{% set name = state_attr(eid, 'friendly_name') or '' -%}
+{% if (manual and eid == manual and name) or (not manual and (name == label or name.endswith(' ' ~ label))) -%}
+{% set matches.ids = matches.ids + [eid] -%}
+{% endif -%}
+{% endfor -%}
+{% if matches.ids | length == 1 -%}
+{% set ns.found = dict(ns.found, **{key: matches.ids[0]}) -%}
+{% else -%}
+{% set ns.errors = ns.errors + [key ~ ' (' ~ label ~ ') — ' ~ (matches.ids | join(', ') or 'not found')] -%}
+{% endif -%}
+{% endfor -%}
+{% if ns.errors -%}
+Check these entities and add overrides above if needed.
+Example override: {% raw %}{% set overrides = {'outside': 'sensor.mein_aussenfuehler'} %}{% endraw %}
+{{ ns.errors | join('\n') }}
+{% else -%}
+{% set e = ns.found -%}
+
+title: Vitodens
+views:
+  - title: Overview
+    path: uebersicht
+    icon: mdi:radiator
+    cards:
+      - type: vertical-stack
+        cards:
+          - type: conditional
+            conditions:
+              - entity: {{ e.link }}
+                state_not: "on"
+            card:
+              type: markdown
+              content: "**Optolink offline** · Values may be stale."
+          - type: conditional
+            conditions:
+              - entity: {{ e.fault }}
+                state: "on"
+            card:
+              type: markdown
+              content: "**Burner fault** · Check the fault code on the boiler."
+          - type: entities
+            title: System status
+            show_header_toggle: false
+            entities:
+              - {{ e.link }}
+              - {{ e.mode }}
+              - entity: {{ e.burner }}
+                name: Burner active
+              - {{ e.modulation }}
+              - {{ e.fault }}
+              - {{ e.error }}
+      - type: entities
+        title: Heating circuit 1
+        entities:
+          - {{ e.outside }}
+          - {{ e.normal }}
+          - {{ e.reduced }}
+          - {{ e.slope }}
+          - {{ e.level }}
+          - {{ e.eco }}
+          - {{ e.party }}
+      - type: entities
+        title: Hot water
+        entities:
+          - {{ e.tank }}
+          - {{ e.tank_target }}
+          - {{ e.charge }}
+          - {{ e.circ }}
+      - type: entities
+        title: Boiler and hydraulics
+        entities:
+          - {{ e.boiler }}
+          - {{ e.target }}
+          - {{ e.return_temp }}
+          - {{ e.exhaust }}
+          - {{ e.flow }}
+          - {{ e.kw }}
+          - {{ e.pump }}
+      - type: history-graph
+        title: Heating · 24 hours
+        hours_to_show: 24
+        entities:
+          - entity: {{ e.boiler }}
+            name: Boiler
+          - entity: {{ e.target }}
+            name: Target
+          - entity: {{ e.return_temp }}
+            name: Return (calculated)
+      - type: history-graph
+        title: Hot water · 24 hours
+        hours_to_show: 24
+        entities:
+          - entity: {{ e.tank }}
+            name: Cylinder
+          - entity: {{ e.tank_target }}
+            name: Target
+  - title: Statistics
+    path: statistik
+    icon: mdi:chart-bar
+    cards:
+      - type: vertical-stack
+        cards:
+          - type: grid
+            columns: 2
+            square: false
+            cards:
+{% for key, label in [('starts','Starts today'), ('hours','Runtime today')] %}
+              - type: statistic
+                name: {{ label }}
+                entity: {{ e[key] }}
+                stat_type: change
+                period:
+                  calendar:
+                    period: day
+{% endfor %}
+          - type: entities
+            title: Meter readings
+            entities:
+              - {{ e.starts }}
+              - {{ e.hours }}
+{% for key, label in [('starts','Burner starts'), ('hours','Burner runtime')] %}
+      - type: statistics-graph
+        title: {{ label }} · 7 days
+        days_to_show: 7
+        period: day
+        chart_type: bar
+        stat_types: [change]
+        entities:
+          - {{ e[key] }}
+{% endfor %}
+      - type: vertical-stack
+        cards:
+          - type: statistic
+            name: Heat today (estimated)
+            entity: {{ e.kwh }}
+            stat_type: change
+            period:
+              calendar:
+                period: day
+          - type: history-graph
+            title: Heat output · 24 hours
+            hours_to_show: 24
+            entities:
+              - {{ e.kw }}
+          - type: markdown
+            content: "Estimated from boiler temperature, calculated return and flow. Gaps are omitted. This measures heat output."
+      - type: entities
+        title: Gas today
+        show_header_toggle: false
+        entities:
+          - {{ e.gas_total }}
+          - {{ e.gas_h }}
+          - {{ e.gas_w }}
+          - {{ e.gas_check }}
+          - entity: {{ e.gas_enabled }}
+            type: simple-entity
+      - type: history-graph
+        title: Burner and pump · 24 hours
+        hours_to_show: 24
+        entities:
+          - entity: {{ e.modulation }}
+            name: Modulation
+          - entity: {{ e.pump }}
+            name: Pump
+      - type: entities
+        title: Operating statistics
+        entities:
+          - {{ e.vito_cycling }}
+          - {{ e.vito_hour }}
+          - {{ e.vito_day }}
+          - {{ e.vito_minutes }}
+          - {{ e.vito_efficiency }}
+          - {{ e.vito_errors }}
+          - {{ e.vito_quality }}
+      - type: entities
+        title: Configuration
+        entities:
+          - {{ e.circuits }}
+          - {{ e.scheme }}
+  - title: Controls
+    path: steuerung
+    icon: mdi:tune
+    cards:
+      - type: vertical-stack
+        cards:
+          - type: markdown
+            content: "Unlocking affects all connected clients. Verify write status and readback after each change. Lock again afterwards."
+          - type: entities
+            title: Write access
+            show_header_toggle: false
+            entities:
+              - {{ e.link }}
+              - {{ e.status }}
+              - {{ e.unlock }}
+{% for title, keys in [('Heating and hot water',['heat','dhw','set_mode','set_reduced','set_eco','set_party']), ('Heating curve',['set_slope','set_level'])] %}
+      - type: conditional
+        conditions:
+          - entity: {{ e.link }}
+            state: "on"
+          - entity: {{ e.unlock }}
+            state: "on"
+        card:
+          type: entities
+          title: {{ title }}
+          show_header_toggle: false
+          entities:
+{% for key in keys %}
+            - {{ e[key] }}
+{% endfor %}
+{% endfor %}
+      - type: entities
+        title: Diagnostics and schedules
+        show_header_toggle: false
+        entities:
+          - {{ e.vito_group }}
+          - {{ e.vito_weekday }}
+          - {{ e.read_day }}
+          - {{ e.vito_plan }}
+          - {{ e.vito_draft }}
+          - {{ e.vito_slot }}
+          - {{ e.read_error }}
+          - {{ e.vito_history }}
+          - {{ e.today_power }}
+          - {{ e.past_power }}
+          - {{ e.vito_electric }}
+          - {{ e.gas_button }}
+      - type: conditional
+        conditions:
+          - entity: {{ e.link }}
+            state: "on"
+          - entity: {{ e.unlock }}
+            state: "on"
+        card:
+          type: entities
+          entities:
+            - entity: {{ e.apply_day }}
+              confirmation:
+                text: "Replace the schedule for the selected day?"
+{% endif %}
+{% endif %}

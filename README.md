@@ -1,29 +1,45 @@
 # ESPHome Vitodens
 
-Local Home Assistant monitoring and control of a Viessmann Vitodens 300-W B3HB with Vitotronic 200 HO2B. An ESP32-S3 communicates with an Optolink USB cable over P300. The running device uses the ESPHome API and needs no vendor cloud.
+Connect a Viessmann Vitodens boiler to Home Assistant over local Wi-Fi. An ESP32-S3 reads the Vitotronic controller through a USB Optolink cable using P300. The boiler runs its own control program. GitHub is used when building the firmware. No Viessmann account or cloud service is required for operation.
 
-This independent project targets controller ID `0x20CB` and system scheme `00:2` (one unmixed circuit and domestic hot water). The ID alone does not establish compatibility. The package keeps German entity names for existing installations.
+**Supported installation** — Vitodens 300-W B3HB, Vitotronic 200 HO2B, controller ID `0x20CB`, system layout `00:2` with one unmixed heating circuit and a hot water cylinder. A matching controller ID alone does not establish compatibility. The firmware checks the model and waits for two matching layout readings before enabling HC1 controls.
 
-## Hardware and software
+[Install](#installation) · [Upgrade](#updating-and-rolling-back) · [Dashboard](#home-assistant-dashboard) · [Schedules](#weekly-schedules) · [Holiday](#holiday-setback) · [Energy](#energy-and-operating-statistics)
 
-- ESP32-S3 with native USB host, 16 MB flash and 8 MB octal PSRAM for the included example.
-- CP2102 Optolink cable, USB ID `10C4:EA60`, at 4800 baud, 8E2. Plug it into the native USB host. Use UART0 for logging.
-- Verify host power against the exact board schematic. Avoid connecting two power sources to linked VBUS rails.
-- Tested build target: ESPHome 2026.11.3. The 2.0 predecessor was used for live readings and one normal room target change. Other writes have simulation coverage only. Check local readings before allowing changes.
+## Requirements
 
-## Install or migrate from 2.0
+- Home Assistant with the ESPHome integration and ESPHome Device Builder. The build target is ESPHome 2026.11.3.
+- ESP32-S3 with native USB host support. The example uses 16 MB flash, 8 MB octal PSRAM and a separate USB-to-UART port.
+- A Viessmann USB Optolink cable with a CP2102 bridge (`10C4:EA60`), a suitable OTG adapter and a regulated board supply.
+- A 2.4 GHz Wi-Fi network accessible from Home Assistant.
 
-Back up the working device YAML and any local components. Keep the existing device name, API key, OTA settings and Wi-Fi configuration. Replace the old local Vitodens include with the following blocks. Merge any existing keys of the same name. Remove duplicate Vitodens sources. No local header or component folder is required for the Git version.
+Check the board schematic for USB host power. Power routing varies between boards. Avoid connecting two power supplies to linked VBUS rails. Connect the Optolink cable to the native USB host port and seat the optical head on the boiler's external interface. Use the USB-to-UART port for first installation and logging. The package configures 4800 baud, 8 data bits, even parity and 2 stop bits.
+
+## Installation
+
+1. In Device Builder, create an ESP32-S3 device. Start from the [complete configuration](examples/esp32-s3.yaml) and choose a unique node name and friendly name.
+2. In the local ESPHome secrets file, define `wifi_ssid`, `wifi_password` and `vitodens_api_key`. Use a random 32-byte base64 key, for example generated with `openssl rand -base64 32`. The example also uses it for OTA encryption. Keep secrets and device logs private.
+3. Choose exactly one package below. Keep the two Git references on the same release. The firmware and the optional dashboard should use the same language.
+4. Validate and install over USB. Open the logs and look for the CP2102, a successful P300 handshake, controller ID `20CB` and layout `00:2`.
+5. In Home Assistant, open **Settings → Devices & services → Add integration → ESPHome**. If discovery is unavailable, enter the device IP, port 6053 and the API key. Verify temperatures and operating mode against the boiler before using controls.
+
+| Language | ESPHome package | Dashboard generator |
+| --- | --- | --- |
+| German (default) | `packages/vitodens.yaml` | [German](home-assistant/dashboard.jinja) |
+| English | `packages/vitodens-en.yaml` | [English](home-assistant/dashboard-en.jinja) |
+
+For a node already configured with Wi-Fi, API, OTA, USB and board settings, merge these Git sections into the existing YAML. The snippet selects English. Keep the German package path for an existing German installation.
 
 ```yaml
 substitutions:
-  vitodens_version: v2.4.0
+  vitodens_version: v2.6.0
+  vito_cycle_threshold: "6"
 
 packages:
   vitodens:
     url: https://github.com/BusinessDirt/esphome-vitodens
     ref: ${vitodens_version}
-    files: [packages/vitodens.yaml]
+    files: [packages/vitodens-en.yaml]
 
 external_components:
   - source:
@@ -31,90 +47,84 @@ external_components:
       url: https://github.com/BusinessDirt/esphome-vitodens
       ref: ${vitodens_version}
     components: [vitodens, vito_dhw]
-
 ```
 
-For a new device see [the complete example](examples/esp32-s3.yaml). Keep `wifi_ssid`, `wifi_password` and `vitodens_api_key` in your own ESPHome secrets file. Use a random 32-byte base64 key for the encrypted API. The example uses that key for OTA. Never commit device secrets, compiled firmware or real logs.
+## Updating and rolling back
 
-Validate the configuration and install it from ESPHome Device Builder. For an existing node choose **Install → Wirelessly**. Check **Optolink Verbindung**, **Anlagenschema** and **Heizkreise**. The reader checks the controller ID and waits for two matching schema responses before polling HK1. Keep the local backup until the update has been verified.
+Back up the node YAML and Home Assistant. For a v2.4.0 Git installation, change only `vitodens_version` to `v2.6.0`, then validate and select **Install → Wirelessly**. Analytics and scheduling ship together. To roll back, restore the previous package path and [release tag](https://github.com/BusinessDirt/esphome-vitodens/releases). A firmware rollback does not reverse settings already written to the boiler.
 
-## Upgrade to v2.4.0
-
-Back up Home Assistant and the working YAML first. Change only `vitodens_version` to `v2.4.0` in the existing Git setup, validate and install wirelessly. Check the ESPHome integration after reconnecting. The parent keeps the link, system diagnostics, outdoor temperature, gas test and write lock. Five logical children group the other entities.
-
-| Child | Contents |
-| --- | --- |
-| Vitodens Heizkreis 1 | HK1 settings, operating mode, climate and controls |
-| Vitodens Warmwasser | Tank, target, pumps and water heater |
-| Vitodens Kessel und Hydraulik | Boiler, calculated return, pump, flow and heat estimates |
-| Vitodens Gasverbrauch | Daily gas estimates and opt-in polling |
-| Vitodens Brenner | Burner state, modulation, flue temperature, counters and faults |
-
-Moving an entity can change its ID or statistics history. Check automations, scripts and dashboards before using controls. Avoid targeting the entire parent in actions because Home Assistant may include children. Target individual entities. Keep old statistics until you verify continuity.
-
-## Heat and gas
-
-Water-side output in kW is estimated as 0.001163 × L/h × positive temperature difference in K. Boiler temperature approximates supply temperature and return temperature is calculated. This includes heat transferred during tank charging where measured by the same circuit. The kWh estimate integrates consecutive readings by the trapezoidal rule. Missing samples, disconnects and intervals over 35 seconds break integration. The counter restarts at zero on boot. Home Assistant tracks increases with `total_increasing`. Neither value measures gas or electrical consumption.
-
-### Enable daily gas statistics
-
-1. After HK1 is confirmed, keep write access locked. Press **Gasdiagnose Vortag** once on the parent. It reads yesterday's heating and DHW (0x9004, 0x9138) followed by today's (0x9000, 0x9134). Each is a four-byte little-endian value interpreted as whole kWh. ESPHome logs show all four. An unsupported request can briefly interrupt polling.
-2. On **Vitodens Gasverbrauch**, compare **Gasdiagnose heute** with today's total on the boiler. Yesterday's register sum matched the displayed daily total on one B3HB. Verify today's addresses on your controller before enabling statistics. If the total differs, leave polling off.
-3. Turn on **Gasverbrauch erfassen**. The switch is local, defaults off and remembers its setting. It polls only today's pair every minute while write access is locked. Two matching pairs are required initially and after a decrease. Missing readings expire after eight minutes. A failed gas read or implausible value turns off polling. Inspect the logs before re-enabling.
-4. In Home Assistant Energy settings, select **Gasverbrauch Gesamt heute** as the single gas source in kWh. Optionally add **Gasverbrauch Heizung heute** and **Gasverbrauch Warmwasser heute** as individual gas devices. Adding all three as sources doubles the total. If a separate whole-home meter is already the source, keep it and avoid adding the boiler as a second source for the same gas.
-
-These are boiler estimates, not billing measurements. Daily energy sensors use `total_increasing`. Home Assistant records increases from the first observed value and detects the daily drop. The first day will be partial. Yesterday is diagnostic only. Missed rollovers, especially during outages, may cause discrepancies. No historical data is imported.
+Switching languages can change entity IDs and statistics associations. Check scripts, automations and dashboards after changing language. On older local installations remove the local driver include before adding the Git sections. Keep the working API key, networking and OTA configuration.
 
 ## Home Assistant dashboard
 
-The optional [dashboard template](home-assistant/dashboard.jinja) uses built-in cards. Use the template matching the installed firmware. For v2.3.0 see [its template](https://github.com/BusinessDirt/esphome-vitodens/blob/v2.3.0/home-assistant/dashboard.jinja). For v2.1.0 or v2.2.0 use the [older template](https://github.com/BusinessDirt/esphome-vitodens/blob/v2.2.0/home-assistant/dashboard.jinja). It generates a static dashboard using the entity IDs on your installation.
+The optional dashboard uses built-in cards. Open the matching generator above, copy its raw contents into **Developer tools → Template** and copy the rendered YAML starting with `title: Vitodens`. Create a new empty dashboard under **Settings → Dashboards**. Open **Edit dashboard → ⋮ → Raw configuration editor**, paste the result and save.
 
-1. With the ESPHome device connected, paste the entire template into **Developer tools → Template** in Home Assistant. Copy the rendered result starting with `title: Vitodens`.
-2. If detection fails, set `anchor` to the entity ID of **Optolink Verbindung**. For renamed entities use the reported keys in `overrides`. The template checks each ID against the ESPHome config entry and domain. Enable any missing entities first.
-3. Create a new empty dashboard under **Settings → Dashboards**. Open it, choose **Edit dashboard → ⋮ → Raw configuration editor** and replace the empty configuration with the rendered YAML. Save. Repeat generation if entity IDs change. Keep a backup of any local edits.
-4. Check the readings under **Übersicht**. **Statistik** uses Recorder statistics for the two cumulative counters. The first day may be partial, and updates can lag. **Steuerung** shows the settings only while connected and unlocked. Visibility is no access control. The dashboard does not enable writes automatically.
+If multiple boilers are found, set `anchor` to the Optolink connection entity ID. Use `overrides` for renamed entities. The generator restricts matches to the same ESPHome config entry and domain. Regenerate after adding sensors or changing IDs. Back up any custom dashboard changes first.
 
-## Controls and limits
+The parent exposes the link, diagnostics, write lock and schedule editor. Five children group the heating circuit, hot water, boiler hydraulics, burner and gas usage. Target individual entities in automations. Whole-device actions can include children.
 
-**Schreibfreigabe 5 Minuten** starts off. Enable it only when intentionally changing a setting. Any client with control access can operate this switch. Restrict network and Home Assistant access accordingly.
+## Controls
 
-| Entity | Function | Register |
-|---|---|---|
-| Heizung Haus | Normal room target, 3–37 °C | 2306 |
-| Warmwasserspeicher Steuerung | Storage target, 50–60 °C | 6300 |
-| HK1 Reduzierte Raumtemperatur einstellen | Reduced target, 3–37 °C | 2307 |
-| HK1 Neigung einstellen | Curve slope, 0.2–3.5 | 27D3 |
-| HK1 Niveau einstellen | Curve offset, −13 to +40 K | 27D4 |
-| HK1 Betriebsart wählen | Standby, hot water only, heating and hot water | 2323 |
-| HK1 Sparbetrieb schalten | Economy setting | 2331 |
-| HK1 Partybetrieb schalten | Party setting | 2330 |
+**Allow writes for 5 minutes** starts off. It unlocks the controller for all connected clients. Restrict network and Home Assistant access. Use one operation at a time, wait for **Write status** and verify the actual setting on the boiler. Lock again afterwards. A timeout after transmission can leave the result unknown. Check the boiler before retrying.
 
-Turning climate heating off from heating mode selects hot water only. Use the program selector for standby. The heating target applies to the whole circuit. The temperature ranges are input limits. Follow the system's hygiene, frost and scald protection requirements. The ESP does not time out economy or party settings.
+| Setting | Accepted input | Register |
+| --- | --- | --- |
+| Normal room target | 3–37 °C | 2306 |
+| Reduced room target | 3–37 °C | 2307 |
+| Hot water target | 50–60 °C | 6300 |
+| Curve slope | 0.2–3.5 | 27D3 |
+| Curve offset | −13 to +40 K | 27D4 |
+| Operating mode | Standby, hot water only, heating and hot water | 2323 |
+| Economy and party modes | Off or on | 2331, 2330 |
 
-Send one change at a time. The controller reads the old value, skips identical values, sends at most one write and checks the reply and a fresh read. Wait for **Schreibstatus** to report **Rücklesung bestätigt** and verify on the boiler. If confirmation fails, check the actual setting before any further changes. The five-minute lock, disconnects, a reboot or reverting the firmware do not undo a change already sent.
+These are software input limits. Follow the manufacturer's frost, hygiene and scald protection guidance. Turning climate heating off from heating mode selects hot water only. The room target affects the whole circuit. The ESP does not time out economy or party settings.
 
-## Updates and rollback
+## Weekly schedules
 
-Select a [published release](https://github.com/BusinessDirt/esphome-vitodens/releases), change only `vitodens_version`, validate and install. Use the same procedure with the previous tag to roll back. For the original local 2.0 setup, restore its local folder and include. GitHub is used during builds. Publishing a release never flashes devices.
+**Experimental on HO2B.** First compare the readback with the physical display. Record the original time windows. Leave the schedule unchanged if the entries differ or the controller uses an automatic linked program.
+
+1. Select **Schedule circuit** (HC1, hot water or circulation) and **Schedule weekday**. Press **Read schedule** and verify the displayed circuit, day and times.
+2. Enter all desired windows for that day in **Schedule draft**. For example, `06:00-09:00,16:30-22:00`. Use one to four ordered, non-overlapping intervals, ten-minute steps, commas and no spaces. Only an end time may be 24:00. Empty drafts are rejected.
+3. Within five minutes of reading, unlock and press **Apply schedule** once. This replaces the entire day. The driver checks the original eight bytes again, skips identical settings, writes at most once and verifies the returned schedule. A changed original cancels the write. Check **Write status** and the boiler display, then lock again.
+
+The only schedule addresses are the seven daily slots at eight-byte intervals beginning at 0x2000, 0x2100 and 0x2200. Reading a draft or changing a selector never writes to the controller.
+
+## Holiday setback
+
+The [optional Home Assistant blueprint](home-assistant/holiday.yaml) temporarily lowers the normal HC1 room target. It leaves the native holiday register, hot water, reduced target and weekly schedules unchanged. Home Assistant must be available to restore the previous setting.
+
+1. Create two date-and-time helpers for departure and return and a dedicated text helper (at least 64 characters, no initial value). Leave the text helper empty. Do not edit the helpers during an active trip.
+2. [Import the blueprint](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FBusinessDirt%2Fesphome-vitodens%2Fblob%2Fv2.6.0%2Fhome-assistant%2Fholiday.yaml). Create one automation for the boiler and select the three helpers, the climate entity, the write switch and the away target.
+3. Enabling this automation authorizes it to open the shared write lock briefly at both transitions. Test a short trip while home. It runs only in heating mode with the lock initially off. It preserves a manually changed target on return.
+4. If the helper starts with `pending|`, check the physical target and lock. An interrupted or unconfirmed operation requires manual review. Restore the desired target and clear the helper after the trip. Disabling the automation during a trip prevents automatic restoration.
+
+## Energy and operating statistics
+
+- **Gas** — With writes locked, press **Gas diagnostic yesterday**. It reads yesterday's heating and hot water use (0x9004, 0x9138) and today's pair (0x9000, 0x9134). Compare today's sum with the boiler. Enable **Record gas consumption** only after verification. Two matching readings are needed initially and after a drop. Polling is once per minute while locked.
+- **Energy dashboard** — Use **Total gas today** as the single gas source in kWh. Heating and hot water may be added as individual gas devices. Avoid counting the same gas twice if a whole-home meter is already configured. These are boiler estimates. Home Assistant measures changes from the first observed value, so the first day may be partial.
+- **Heat** — The estimate uses 0.001163 × L/h × positive boiler-to-return temperature difference in K. The return is calculated. Heat integration skips gaps over 35 seconds and starts at zero on boot.
+- **Efficiency** — This is the estimated water-side heat divided by boiler-reported gas energy since the first observed gas increment. It requires another 5 kWh of gas and continuous data. Daily resets and gaps restart the observation. Coarse gas increments and temperature estimates can yield values above 100%. Use this as a trend only.
+- **Cycling** — Rolling one-hour and 24-hour windows use the boiler counters. Wait a full window after boot or a counter gap over 150 seconds. Runtime per start divides operating minutes by starts over 24 hours. Zero starts gives no average. The default alert threshold is six starts per rolling hour. Adjust `vito_cycle_threshold` to the installation. It is not a manufacturer fault threshold.
+- **Communication** — The error counter covers protocol failures since boot. The success percentage compares accepted replies with accepted replies plus protocol failures. It does not measure Wi-Fi signal strength.
+- **Fault history** — Select a slot from 1 to 10 and press **Read fault history**. The result contains the raw fault code and a provisional BCD timestamp. No history is cleared.
+- **Electricity** — Press **Read electricity today** or **Read electricity yesterday** for the raw 32-bit values at 0x9268 and 0x926C. Verify the unit and scale on the display before converting to energy. These readings are excluded from energy statistics.
+
+## Troubleshooting
+
+| Symptom | Check |
+| --- | --- |
+| No CP2102 detected | Native USB host port, adapter, power and USB ID |
+| USB connected but no P300 handshake | Optical head seating, controller compatibility and UART settings |
+| Controls remain locked | Check the model, two matching schema reads, Wi-Fi access and pending requests |
+| Unknown analytics | Wait for the observation period. Enable gas acquisition for efficiency |
+| Optional query interrupts polling | Stop using that query and allow the P300 connection to recover |
 
 ## Development
 
-Use Linux with Python 3.12, Git, OpenSSL and g++. Run in an isolated Python environment.
+Use Python 3.12, Git, OpenSSL and g++. Install `requirements.txt` in a virtual environment and run `bash tests/check.sh`. The suite simulates P300 traffic, tests the dashboard generators and holiday decisions, and builds both firmware languages against a temporary Git repository. The English files are generated from German sources and [the translation table](tools/en.json) using `python tools/translate.py`.
 
-```sh
-python -m pip install -r requirements.txt
-bash tests/check.sh
-```
+Hardware evidence covers basic readings, the normal room target and daily gas totals on one installation. New schedule writes, fault records, electricity registers and the holiday automation still require on-site verification. No CI test operates a real boiler.
 
-The check renders the dashboard with simulated device data, runs the host tests, creates a temporary local Git fixture, validates both Git imports and compiles the ESP32-S3 firmware with temporary credentials. ESP-IDF downloads may be required. No compiled images or secrets are published.
+[OpenV register map](https://github.com/openv/vcontrold/blob/master/xml/300/vito.xml) · [ESPHome packages](https://esphome.io/components/packages/) · [Home Assistant gas tracking](https://www.home-assistant.io/docs/energy/gas/)
 
-For a new release update VERSION, the version in the example and README, and CHANGELOG.md together. The release job runs after successful checks on main and skips existing releases. Review write changes against actual hardware before deploying.
-
-## References
-
-- [OpenV register definitions](https://github.com/openv/vcontrold/blob/master/xml/300/vito.xml)
-- [B3HB register and control reference](https://github.com/alex1255/vitodens-b3hb-home-assistant-local)
-- [P300 protocol examples](https://gist.github.com/artekw/1edd5efd02afb8b061a9c4089d9d2bc3)
-- [ESPHome packages](https://esphome.io/components/packages/) and [external components](https://esphome.io/components/external_components/)
-
-MIT license. This project is unaffiliated with Viessmann.
+MIT license. This independent project is unaffiliated with Viessmann.

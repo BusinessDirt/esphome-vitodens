@@ -1,10 +1,14 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+python tests/holiday.py
+python tools/translate.py
+git diff --exit-code -- packages/vitodens-en.yaml home-assistant/dashboard-en.jinja
 python tests/dashboard.py
+python tests/dashboard.py en
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
-for test in replay control heat gas; do
+for test in replay control heat gas analysis program; do
   g++ -std=c++17 -Wall -Wextra -Werror -pedantic -fsanitize=undefined -fno-sanitize-recover=all "tests/$test.cpp" components/vitodens/vitodens.cpp -o "$tmp/$test"
   "$tmp/$test"
 done
@@ -24,4 +28,7 @@ printf 'wifi_ssid: test-only\nwifi_password: "%s"\nvitodens_api_key: "%s"\n' "$(
 export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0="url.file://$tmp/fixture.insteadOf" GIT_CONFIG_VALUE_0=https://github.com/BusinessDirt/esphome-vitodens
 export GIT_CONFIG_KEY_1=protocol.file.allow GIT_CONFIG_VALUE_1=always
 esphome config "$tmp/device.yaml" >/dev/null
+sed "s@packages/vitodens.yaml@packages/vitodens-en.yaml@" "$tmp/device.yaml" > "$tmp/english.yaml"
+esphome config "$tmp/english.yaml" >/dev/null
 esphome compile "$tmp/device.yaml"
+esphome compile "$tmp/english.yaml"
