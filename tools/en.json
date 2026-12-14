@@ -189,5 +189,21 @@
   "Gas und Außenluft": "Gas and outdoor temperature",
   "Letzte 7 Tage": "Last 7 days",
   "7 Tage davor": "Prior 7 days",
-  "Wärme seit Start ≈": "Heat since boot ≈"
+  "Wärme seit Start ≈": "Heat since boot ≈",
+  "Laufzeit pro Start · 24 h": "Runtime per start · 24 h",
+  "Erfolgsquote seit Start": "Success rate since boot",
+  "Fehler seit Start": "Errors since boot",
+  "Warmwasser Soll": "Hot water target",
+  "Fehlercode": "Error code",
+  "Bereich": "Area",
+  "Wochentag": "Day of week",
+  "Entwurf": "Draft",
+  "Optolink offline": "Optolink offline",
+  "7 T": "7 d",
+  "14 T": "14 d",
+  "30 T": "30 d",
+  "Reduziert": "Reduced",
+  "Neigung": "Slope",
+  "Niveau": "Level",
+  "Sollwert °C": "Target °C"
 }

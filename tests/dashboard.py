@@ -67,7 +67,7 @@ def render(anchor='', overrides=None, duplicate=False):
 
 result = render()
 views = yaml.safe_load(result)['views']
-assert len(views) == 6
+assert len(views) == 5
 assert set(re.findall(r'\w+\.custom_\d+', result)) == set(names)
 assert 'views:' not in render(duplicate=True)
 assert render(link, duplicate=True) == result
@@ -85,7 +85,7 @@ assert 'custom:' not in result
 assert result.count('blueprint_import') == 2
 assert all(v['type'] == 'sections' for v in views)
 assert [v['path'] for v in views] == [
-    'uebersicht','statistik','betrieb','steuerung','automationen','diagnose']
+    'uebersicht','statistik','betrieb','steuerung','diagnose']
 assert outside in [b['entity'] for b in views[0]['badges']]
 fault_id = next(k for k, v in names.items() if v.endswith(label('Brennerstörung')))
 
@@ -123,6 +123,32 @@ for apex in (True, False):
             assert output.count('custom:auto-entities') == (2 if auto else 0)
             layout = yaml.safe_load(output)['views']
             check_charts(layout, apex)
+            assert '<ha-alert' not in output
+            for view in layout:
+                for section in view['sections']:
+                    for card in section['cards'][1:]:
+                        if card['type'] == 'heading':
+                            assert card['grid_options']['rows'] == 1
+            warnings = [c for c in cards(layout[0]) if 'visibility' in c]
+            assert len(warnings) == 3 and all(c['type']=='tile' for c in warnings)
+            ranges = [c['range_selector'] for c in cards(layout[1]) if 'range_selector' in c]
+            assert len(ranges) == (3 if apex else 0)
+            for selector in ranges:
+                assert selector['type'] == 'buttons' and selector['default'] == 'd14'
+                assert [(p['config']['graph_span'], p['config']['all_series_config']['statistics']['period'])
+                        for p in selector['presets']] == [('7d','day'),('14d','day'),('30d','day'),('12mo','month')]
+            def check_names(node):
+                if isinstance(node, dict):
+                    if 'entities' in node:
+                        assert all(row['name'] for row in node['entities'])
+                    if 'filter' in node:
+                        assert all(row['options']['name'] for row in node['filter']['include'])
+                    for child in node.values():
+                        check_names(child)
+                elif isinstance(node, list):
+                    for child in node:
+                        check_names(child)
+            check_names(layout)
             assert sum(c['type'] in ('statistics-graph','custom:apexcharts-card')
                        for c in cards(layout[0])) == (0 if compact else 1)
             if apex:
@@ -150,9 +176,12 @@ source = source.replace("'arrival':'input_datetime.back'", """'arrival':'input_d
     'departure':'input_datetime.start', 'snapshot':'input_text.trip',
     'away_helper':'input_number.temp', 'return_button':'input_button.back'""")
 dash = yaml.safe_load(render())
-alerts, trip = dash['views'][-2]['sections']
-status = next(c['content'] for c in trip['cards'] if c.get('type')=='markdown' and 'title' in c)
-alert = next(c['content'] for c in alerts['cards'] if c.get('type')=='markdown' and 'title' in c)
+trip, lock, schedule, controls, alerts = dash['views'][-2]['sections']
+assert trip['column_span'] == alerts['column_span'] == 3
+def stacked(section):
+    return [card for stack in section['cards'] for card in stack.get('cards', [])]
+status = next(c['content'] for c in stacked(trip) if c.get('type')=='markdown' and 'title' in c)
+alert = next(c['content'] for c in stacked(alerts) if c.get('type')=='markdown' and 'title' in c)
 env.filters['timestamp_custom'] = lambda ts, fmt: datetime.fromtimestamp(ts).strftime(fmt)
 data = {'input_datetime.start':1000, 'input_datetime.back':2000, 'input_text.trip':'',
         'input_number.temp': '16', 'input_button.back':0, 'automation.b':'on'}
@@ -166,12 +195,12 @@ data['input_button.back']=390
 assert label('Rückkehr angefordert · Bestätigung ausstehend') in live(status)
 data['input_text.trip']='pending|trip-100|19|16'
 assert label('Änderung unbestätigt') in live(status)
-assert 'warning' in live(alert)
+assert 'mdi:alert-outline' in live(alert)
 data[link]='on'
-assert 'success' in live(alert)
+assert 'mdi:check-circle-outline' in live(alert)
 data[fault_id]='on'
-assert 'alert-type="error"' in live(alert) and 'success' not in live(alert)
-action = next(c['tap_action'] for c in trip['cards'] if c['type']=='button')
+assert 'mdi:alert-circle-outline' in live(alert) and 'mdi:check-circle-outline' not in live(alert)
+action = next(c['tap_action'] for c in stacked(trip) if c['type']=='button')
 assert action['perform_action']=='input_button.press' and action['confirmation']['text']
 assert action['target']['entity_id']=='input_button.back'
 

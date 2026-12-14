@@ -1,5 +1,12 @@
 # Changelog
 
+## v4.1.0
+
+- Show warnings as individual theme-aware tiles. Reserve one grid row for headings within sections and use concise local names in both languages.
+- Switch gas, electricity and heat independently between 7, 14 or 30 days and 12 months with ApexCharts Card 3. Keep the native fallback.
+- Move the trip planner above the heating controls and alerts below them. Update links from `automationen` to `steuerung`.
+- Regenerate the dashboard with your existing options and bindings. Firmware, entity IDs and blueprints are unchanged.
+
 ## v4.0.0
 
 - Replace the project-specific frontend module with native Sections, entity badges, tiles, gauges, a gated thermostat and recorder statistics. Keep the existing view paths and preserve holiday and write-lock behavior.

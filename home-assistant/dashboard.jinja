@@ -119,6 +119,15 @@ Beispiel für einen eigenen Namen: {% raw %}{% set overrides = {'outside': 'sens
 {% else -%}
 {% set e = ns.found -%}
 
+{# Use local labels even when the registry adds the node and subdevice names. #}
+{% macro short(k) -%}
+{{ {'vito_hour':'Starts · 1 h','vito_day':'Starts · 24 h','vito_minutes':'Laufzeit pro Start · 24 h',
+    'vito_quality':'Erfolgsquote seit Start','vito_errors':'Fehler seit Start','burner':'Brenner aktiv',
+    'normal':'Raumziel','tank_target':'Warmwasser Soll','kwh':'Wärme seit Start ≈','error':'Fehlercode',
+    'kw':'Leistung ≈','vito_group':'Bereich','vito_weekday':'Wochentag','vito_draft':'Entwurf',
+    'dhw':'Warmwasser','set_reduced':'Reduziert','set_slope':'Neigung','set_level':'Niveau','link':'Optolink','return_temp':'Rücklauf ≈'
+   }.get(k, wanted[k].split('.',1)[1]) }}
+{%- endmacro -%}
 {% macro group(title, icon, keys) %}
       - type: grid
         cards:
@@ -129,7 +138,8 @@ Beispiel für einen eigenen Namen: {% raw %}{% set overrides = {'outside': 'sens
             show_header_toggle: false
             entities:
 {% for key in keys %}
-              - {{ e[key] }}
+              - entity: {{ e[key] }}
+                name: "{{ short(key) }}"
 {% endfor %}
 {% endmacro -%}
 {% macro gate() %}
@@ -140,13 +150,29 @@ Beispiel für einen eigenen Namen: {% raw %}{% set overrides = {'outside': 'sens
                 state: "on"
 {% endmacro -%}
 {# Render one chart implementation only. Fetch recorder aggregates in both modes. #}
-{% macro trend(title, lines, days=1, period='5minute', stacked=false) %}
+{% macro trend(title, lines, days=1, period='5minute', stacked=false, ranges=false) %}
 {% set bar = period != '5minute' %}
 {% if dashboard_options.apexcharts %}
           - type: custom:apexcharts-card
             grid_options:
               columns: 12
               rows: {{ 4 if dashboard_options.compact_mode else 5 }}
+{% if ranges %}
+            range_selector:
+              type: buttons
+              align: center
+              default: d14
+              presets:
+{% for preset,label,duration,bucket in [('d7','7 T','7d','day'),('d14','14 T','14d','day'),('d30','30 T','30d','day'),('m12','12 M','12mo','month')] %}
+                - name: {{ preset }}
+                  label: "{{ label }}"
+                  config:
+                    graph_span: {{ duration }}
+                    span: {end: {{ bucket }}}
+                    all_series_config:
+                      statistics: {type: change, period: {{ bucket }}}
+{% endfor %}
+{% endif %}
             graph_span: {{ '12mo' if period == 'month' else (days ~ 'd' if bar else '24h') }}
             update_interval: {{ '1h' if period == 'month' else ('15min' if bar else '5min') }}
 {% if bar %}
@@ -242,13 +268,18 @@ views:
 {% endfor %}
     sections:
 {{ heading('Heizbetrieb','radiator') }}
-{% for key,state,level,msg in [('link','state_not','warning','Optolink offline · Messwerte können veraltet sein.'), ('fault','state','error','Brennerstörung · Fehlercode am Gerät prüfen.'),('vito_cycling','state','warning','Häufiges Takten')] %}
-          - type: markdown
+{% for key,state,color,icon,msg in [('link','state_not','amber','lan-disconnect','Optolink offline'), ('fault','state','red','alert-circle-outline','Brennerstörung'),('vito_cycling','state','amber','alert-outline','Häufiges Takten')] %}
+          - type: tile
+            entity: {{ e[key] }}
+            name: "{{ msg }}"
+            icon: mdi:{{ icon }}
+            color: {{ color }}
+            hide_state: true
+            grid_options: {columns: 12, rows: 1}
             visibility:
               - condition: state
                 entity: {{ e[key] }}
                 {{ state }}: "on"
-            content: '<ha-alert alert-type="{{ level }}">{{ msg }}</ha-alert>'
 {% endfor %}
 {{ tiles([('boiler','Kessel','water-boiler'),('target','Soll','target'),('return_temp','Rücklauf ≈','thermometer-chevron-down'),('kw','Leistung ≈','fire')]) }}
 {% if not compact %}
@@ -268,6 +299,7 @@ views:
 {{ tiles([('tank','Speicher','water'),('tank_target','Soll','target'),('charge','Laden','pump'),('circ','Zirkulation','sync')]) }}
           - type: heading
             heading: Verbrauch heute
+            grid_options: {columns: 12, rows: 1}
             icon: mdi:meter-gas
 {{ tiles([('gas_total','Gas gesamt','meter-gas'),('electric_today','Strom','lightning-bolt'),('gas_h','Raumheizung','radiator'),('gas_w','Warmwasser','water')]) }}
 {% if not compact %}
@@ -275,6 +307,7 @@ views:
 {{ trend('Verlauf · 24 Stunden',temps) }}
           - type: heading
             heading: Brennerstarts
+            grid_options: {columns: 12, rows: 1}
             icon: mdi:counter
 {{ tiles([('vito_hour','Letzte Stunde','clock-outline'),('vito_day','24 Stunden','calendar-today')]) }}
 {% endif %}
@@ -297,7 +330,7 @@ views:
               calendar:
                 period: {{ period }}
 {% endfor %}
-{{ trend(title ~ ' · 14 Tage',lines,14,'day',key=='gas_total') }}
+{{ trend(title if dashboard_options.apexcharts else title ~ ' · 14 Tage',lines,14,'day',key=='gas_total',true) }}
 {% if key=='gas_total' and not compact %}
           - type: markdown
             content: |-
@@ -305,23 +338,12 @@ views:
               {% set w = states('{% endraw %}{{ e.gas_w }}{% raw %}')|float(-1) %}
               {% set same_unit = state_attr('{% endraw %}{{ e.gas_h }}{% raw %}', 'unit_of_measurement') == state_attr('{% endraw %}{{ e.gas_w }}{% raw %}', 'unit_of_measurement') %}
               **Warmwasseranteil heute** · {{ (100 * w / (h + w))|round(1) ~ ' %' if same_unit and h >= 0 and w >= 0 and h + w > 0 else '—' }}{% endraw %}
+{% if not dashboard_options.apexcharts %}
 {{ trend('Gasverbrauch · 12 Monate',gas,365,'month',true) }}
-{% elif key=='kwh' and not compact %}
-{{ trend('Wärmeleistung · 24 Stunden',[('kw','Leistung ≈','teal')]) }}
-{% elif key=='electric_today' %}
-          - type: entities
-            title: Zählerstände
-            show_header_toggle: false
-            entities:
-{% for k in ['gas_total','gas_h','gas_w','electric_today','kwh','vito_efficiency'] %}
-              - entity: {{ e[k] }}
-{% if k == 'kwh' %}
-                name: Wärme seit Start ≈
 {% endif %}
-{% endfor %}
-{% if not compact %}
           - type: heading
             heading: Gas und Außenluft
+            grid_options: {columns: 12, rows: 1}
             icon: mdi:compare-horizontal
 {% for source,stat,icon in [('gas_total','change','meter-gas'),('outside','mean','thermometer')] %}
 {% for offset,label in [(0,'Letzte 7 Tage'),(-168,'7 Tage davor')] %}
@@ -337,7 +359,17 @@ views:
                 offset: {hours: {{ offset }}}
 {% endfor %}
 {% endfor %}
-{% endif %}
+{% elif key=='kwh' and not compact %}
+{{ trend('Wärmeleistung · 24 Stunden',[('kw','Leistung ≈','teal')]) }}
+{% elif key=='electric_today' %}
+          - type: entities
+            title: Zählerstände
+            show_header_toggle: false
+            entities:
+{% for k in ['gas_total','gas_h','gas_w','electric_today','kwh','vito_efficiency'] %}
+              - entity: {{ e[k] }}
+                name: "{{ short(k) }}"
+{% endfor %}
 {% endif %}
 {% endfor %}
 {% endif %}
@@ -370,15 +402,195 @@ views:
     type: sections
     max_columns: 3
     sections:
+{% macro automation(key,title,icon,details) %}
+      - type: grid
+        column_span: 3
+        cards:
+          - type: heading
+            heading: {{ title }}
+            grid_options: {columns: full, rows: auto}
+            icon: mdi:{{ icon }}
+          - type: vertical-stack
+            grid_options: {columns: 12, rows: auto}
+            cards:
+              - type: markdown
+                content: "{{ details }}"
+{% if bindings.get(key) %}
+              - type: tile
+                entity: {{ bindings[key] }}
+                name: "{{ title }}"
+                tap_action:
+                  action: more-info
+                icon_tap_action:
+                  action: more-info
+{% else %}
+              - type: button
+                name: Blueprint importieren
+                icon: mdi:download-outline
+                icon_height: 32px
+                tap_action:
+                  action: url
+                  url_path: https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FBusinessDirt%2Fesphome-vitodens%2Fblob%2Fv4.1.0%2Fhome-assistant%2F{{ key }}.yaml
+{% endif %}
+{% if key == 'holiday' and bindings.get('departure') and bindings.get('arrival') and bindings.get('snapshot') %}
+              - type: markdown
+                title: Urlaubsstatus
+                content: |-
+                  {% raw %}{% set start = as_timestamp(states('{% endraw %}{{ bindings.departure }}{% raw %}'), 0) | int %}
+                  {% set end = as_timestamp(states('{% endraw %}{{ bindings.arrival }}{% raw %}'), 0) | int %}
+                  {% set saved = states('{% endraw %}{{ bindings.snapshot }}{% raw %}') %}
+                  {% set button = '{% endraw %}{{ bindings.get('return_button','') }}{% raw %}' %}
+                  {% set target = '{% endraw %}{{ bindings.get('away_helper','') }}{% raw %}' %}
+                  {% set enabled = '{% endraw %}{{ bindings.get('holiday','') }}{% raw %}' %}
+                  {% set clock = as_timestamp(now()) %}
+                  {% set p = saved.split('|') %}
+                  {% set active = p | length in [4,6] and p[0] == 'active' %}
+                  {% set due = p[4] | int(0) if active and p | length == 6 else end %}
+                  {% set since = p[5] | int(0) if active and p | length == 6 else start %}
+                  {% set early = button and since < as_timestamp(states(button), 0) <= clock %}
+                  {% set mins = (((due if active else start) - clock) / 60) | round(0, 'ceil') | int %}
+                  {% if not enabled or not is_state(enabled, 'on') %}
+                  <ha-icon icon="mdi:alert-outline"></ha-icon> Automation inaktiv · Keine automatische Rückkehr
+                  {% endif %}
+                  {% if saved.startswith('pending|') %}
+                  **Änderung unbestätigt** · Sollwert und Schreibfreigabe prüfen
+                  {% elif active %}
+                  **Urlaub aktiv** · {{ p[3] }} °C → {{ p[2] }} °C
+
+                  {% if due <= since or (p | length == 4 and p[1] != 'trip-' ~ start) %}
+                  Reisedaten prüfen
+                  {% elif early or clock >= due %}
+                  Rückkehr angefordert · Bestätigung ausstehend
+                  {% else %}
+                  Rückkehr · {{ due | timestamp_custom('%d.%m.%Y %H:%M') }}
+                  {% endif %}
+
+                  Änderungen am Plan gelten erst für die nächste Reise.
+                  {% elif saved in ['unknown','unavailable'] %}
+                  Status unvollständig
+                  {% elif start <= 0 or end <= start %}
+                  Keine Reise geplant
+                  {% elif saved == 'done-trip-' ~ start or clock >= end %}
+                  Reise beendet
+                  {% elif target and not (12 <= states(target) | float(-1) <= 22) %}
+                  Urlaubstemperatur prüfen
+                  {% elif clock >= start %}
+                  Abreise fällig · Absenkung noch nicht aktiv
+                  {% else %}
+                  **Reise geplant**
+                  {% endif %}
+                  {% if (active and not early and due > clock and due > since) or
+                        (not active and start > clock and end > start and (saved == '' or
+                        (saved.startswith('done-') and saved != 'done-trip-' ~ start))) %}
+
+                  {{ 'Rückkehr in' if active else 'Abreise in' }} **{{ mins // 1440 }} d · {{ mins % 1440 // 60 }} h · {{ mins % 60 }} min**
+                  {% endif %}{% endraw %}
+{% endif %}
+{% if key == 'alerts' or (bindings.get('departure') and bindings.get('arrival') and bindings.get('snapshot')) %}
+          - type: vertical-stack
+            grid_options: {columns: 12, rows: auto}
+            cards:
+{% if key == 'alerts' %}
+{% if dashboard_options.auto_entities %}
+              - type: custom:auto-entities
+                card:
+                  type: entities
+                  title: Aktive Meldungen
+                  show_header_toggle: false
+                filter:
+                  include:
+{% for sensor,ok in [('link','on'),('fault','off'),('vito_cycling','off')] %}
+                    - entity_id: {{ e[sensor] }}
+                      options: {name: "{{ short(sensor) }}"}
+                      not:
+                        state: "{{ ok }}"
+{% endfor %}
+                else:
+                  type: markdown
+                  content: '<ha-icon icon="mdi:check-circle-outline"></ha-icon> Keine aktiven Meldungen'
+{% else %}
+              - type: markdown
+                title: Aktive Meldungen
+                content: |-
+                  {% raw %}{% set link = states('{% endraw %}{{ e.link }}{% raw %}') %}
+                  {% set fault = states('{% endraw %}{{ e.fault }}{% raw %}') %}
+                  {% set cycling = states('{% endraw %}{{ e.vito_cycling }}{% raw %}') %}
+                  {% if link != 'on' %}
+                  <ha-icon icon="mdi:alert-outline"></ha-icon> Optolink offline · Messwerte können veraltet sein.
+                  {% endif %}
+                  {% if fault == 'on' %}
+                  <ha-icon icon="mdi:alert-circle-outline"></ha-icon> Brennerstörung · Fehlercode am Gerät prüfen.
+                  {% endif %}
+                  {% if cycling == 'on' %}
+                  <ha-icon icon="mdi:alert-outline"></ha-icon> Häufiges Takten
+                  {% endif %}
+                  {% if link == 'on' and fault == 'off' and cycling == 'off' %}
+                  <ha-icon icon="mdi:check-circle-outline"></ha-icon> Keine aktiven Meldungen
+                  {% elif link == 'on' and (fault not in ['on','off'] or cycling not in ['on','off']) %}
+                  Status unvollständig
+                  {% endif %}{% endraw %}
+{% endif %}
+{% elif bindings.get('departure') and bindings.get('arrival') and bindings.get('snapshot') %}
+              - type: entities
+                title: Reise planen
+                show_header_toggle: false
+                entities:
+{% for helper,label in [('departure','Abreise'),('arrival','Rückkehr'),('away_helper','Sollwert °C')] if bindings.get(helper) %}
+                  - entity: {{ bindings[helper] }}
+                    name: {{ label }}
+{% endfor %}
+{% endif %}
+{% endif %}
+          - type: vertical-stack
+            grid_options: {columns: 12, rows: auto}
+            cards:
+              - type: entities
+                show_header_toggle: false
+                entities:
+{% for sensor in (['link','fault','vito_cycling'] if key=='alerts' else ['normal','status']) %}
+                  - entity: {{ e[sensor] }}
+                    name: "{{ short(sensor) }}"
+{% endfor %}
+{% if key=='holiday' and not (bindings.get('departure') and bindings.get('arrival') and bindings.get('snapshot')) %}
+{% for helper in ['departure','arrival','snapshot'] if bindings.get(helper) %}
+                  - entity: {{ bindings[helper] }}
+                    type: simple-entity
+                    name: "{{ {'departure':'Abreise','arrival':'Rückkehr','snapshot':'Urlaubsstatus'}[helper] }}"
+{% endfor %}
+{% endif %}
+{% if key == 'holiday' and bindings.get('departure') and bindings.get('arrival') and bindings.get('snapshot') %}
+{% if bindings.get('return_button') and bindings.get('holiday') %}
+              - type: button
+                name: Jetzt zurückkehren
+                icon: mdi:home-import-outline
+                icon_height: 30px
+                tap_action:
+                  action: perform-action
+                  perform_action: input_button.press
+                  target:
+                    entity_id: {{ bindings.return_button }}
+                  confirmation:
+                    text: "Aktiven Urlaub beenden und den vorherigen Sollwert wiederherstellen? Manuelle Änderungen bleiben erhalten."
+                hold_action:
+                  action: none
+{% endif %}
+{% endif %}
+{% endmacro %}
+{% if dashboard_options.show_automations %}
+{{ automation('holiday','Ferien','beach','Senkt den normalen Sollwert während der Reise. Die Automation öffnet beim Start und bei der Rückkehr die gemeinsame Schreibfreigabe.') }}
+{% endif %}
 {{ group('Schreibzugriff','lock-outline',['link','status','unlock']) }}
           - type: markdown
             content: "Die Freigabe gilt für alle verbundenen Clients. Nach einer Änderung den Schreibstatus und den zurückgelesenen Sollwert prüfen. Danach die Freigabe wieder ausschalten."
 {{ group('Zeitprogramme','calendar-clock',['vito_group','vito_weekday','read_day','vito_plan','vito_draft']) }}
           - type: conditional
+            grid_options: {columns: 12, rows: auto}
 {{ gate() }}
             card:
               type: button
+              icon_height: 30px
               entity: {{ e.apply_day }}
+              name: "{{ short('apply_day') }}"
               tap_action:
                 action: perform-action
                 perform_action: button.press
@@ -394,184 +606,29 @@ views:
             heading: Heizung und Warmwasser
             icon: mdi:thermostat
           - type: conditional
+            grid_options: {columns: 12, rows: auto}
 {{ gate() }}
             card:
               type: vertical-stack
               cards:
                 - type: thermostat
                   entity: {{ e.heat }}
+                  name: "{{ short('heat') }}"
                 - type: entities
                   show_header_toggle: false
                   entities:
 {% for key in ['dhw','set_mode','set_reduced','set_eco','set_party','set_slope','set_level'] %}
-                    - {{ e[key] }}
+                    - entity: {{ e[key] }}
+                      name: "{{ short(key) }}"
 {% endfor %}
           - type: tile
             entity: {{ e.normal }}
+            name: "{{ short('normal') }}"
           - type: tile
             entity: {{ e.tank_target }}
+            name: "{{ short('tank_target') }}"
 {% if dashboard_options.show_automations %}
-  - title: Automationen
-    path: automationen
-    icon: mdi:robot-outline
-    type: sections
-    max_columns: 2
-    sections:
-{% for key,title,icon,details in [
-('alerts','Meldungen','bell-outline','Optolink, Brennerstörung und häufiges Takten überwachen.'),
-('holiday','Ferien','beach','Senkt den normalen Sollwert während der Reise. Die Automation öffnet beim Start und bei der Rückkehr die gemeinsame Schreibfreigabe.')] %}
-      - type: grid
-        cards:
-          - type: heading
-            heading: {{ title }}
-            icon: mdi:{{ icon }}
-          - type: markdown
-            content: "{{ details }}"
-{% if bindings.get(key) %}
-          - type: tile
-            entity: {{ bindings[key] }}
-            tap_action:
-              action: more-info
-            icon_tap_action:
-              action: more-info
-{% else %}
-          - type: button
-            name: Blueprint importieren
-            icon: mdi:download-outline
-            icon_height: 32px
-            tap_action:
-              action: url
-              url_path: https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FBusinessDirt%2Fesphome-vitodens%2Fblob%2Fv4.0.0%2Fhome-assistant%2F{{ key }}.yaml
-{% endif %}
-{% if key == 'alerts' %}
-{% if dashboard_options.auto_entities %}
-          - type: custom:auto-entities
-            card:
-              type: entities
-              title: Aktive Meldungen
-              show_header_toggle: false
-            filter:
-              include:
-{% for sensor,ok in [('link','on'),('fault','off'),('vito_cycling','off')] %}
-                - entity_id: {{ e[sensor] }}
-                  not:
-                    state: "{{ ok }}"
-{% endfor %}
-            else:
-              type: markdown
-              content: '<ha-alert alert-type="success">Keine aktiven Meldungen</ha-alert>'
-{% else %}
-          - type: markdown
-            title: Aktive Meldungen
-            content: |-
-              {% raw %}{% set link = states('{% endraw %}{{ e.link }}{% raw %}') %}
-              {% set fault = states('{% endraw %}{{ e.fault }}{% raw %}') %}
-              {% set cycling = states('{% endraw %}{{ e.vito_cycling }}{% raw %}') %}
-              {% if link != 'on' %}
-              <ha-alert alert-type="warning">Optolink offline · Messwerte können veraltet sein.</ha-alert>
-              {% endif %}
-              {% if fault == 'on' %}
-              <ha-alert alert-type="error">Brennerstörung · Fehlercode am Gerät prüfen.</ha-alert>
-              {% endif %}
-              {% if cycling == 'on' %}
-              <ha-alert alert-type="warning">Häufiges Takten</ha-alert>
-              {% endif %}
-              {% if link == 'on' and fault == 'off' and cycling == 'off' %}
-              <ha-alert alert-type="success">Keine aktiven Meldungen</ha-alert>
-              {% elif link == 'on' and (fault not in ['on','off'] or cycling not in ['on','off']) %}
-              Status unvollständig
-              {% endif %}{% endraw %}
-{% endif %}
-{% elif bindings.get('departure') and bindings.get('arrival') and bindings.get('snapshot') %}
-          - type: markdown
-            title: Urlaubsstatus
-            content: |-
-              {% raw %}{% set start = as_timestamp(states('{% endraw %}{{ bindings.departure }}{% raw %}'), 0) | int %}
-              {% set end = as_timestamp(states('{% endraw %}{{ bindings.arrival }}{% raw %}'), 0) | int %}
-              {% set saved = states('{% endraw %}{{ bindings.snapshot }}{% raw %}') %}
-              {% set button = '{% endraw %}{{ bindings.get('return_button','') }}{% raw %}' %}
-              {% set target = '{% endraw %}{{ bindings.get('away_helper','') }}{% raw %}' %}
-              {% set enabled = '{% endraw %}{{ bindings.get('holiday','') }}{% raw %}' %}
-              {% set clock = as_timestamp(now()) %}
-              {% set p = saved.split('|') %}
-              {% set active = p | length in [4,6] and p[0] == 'active' %}
-              {% set due = p[4] | int(0) if active and p | length == 6 else end %}
-              {% set since = p[5] | int(0) if active and p | length == 6 else start %}
-              {% set early = button and since < as_timestamp(states(button), 0) <= clock %}
-              {% set mins = (((due if active else start) - clock) / 60) | round(0, 'ceil') | int %}
-              {% if not enabled or not is_state(enabled, 'on') %}
-              <ha-alert alert-type="warning">Automation inaktiv · Keine automatische Rückkehr</ha-alert>
-              {% endif %}
-              {% if saved.startswith('pending|') %}
-              **Änderung unbestätigt** · Sollwert und Schreibfreigabe prüfen
-              {% elif active %}
-              **Urlaub aktiv** · {{ p[3] }} °C → {{ p[2] }} °C
-
-              {% if due <= since or (p | length == 4 and p[1] != 'trip-' ~ start) %}
-              Reisedaten prüfen
-              {% elif early or clock >= due %}
-              Rückkehr angefordert · Bestätigung ausstehend
-              {% else %}
-              Rückkehr · {{ due | timestamp_custom('%d.%m.%Y %H:%M') }}
-              {% endif %}
-
-              Änderungen am Plan gelten erst für die nächste Reise.
-              {% elif saved in ['unknown','unavailable'] %}
-              Status unvollständig
-              {% elif start <= 0 or end <= start %}
-              Keine Reise geplant
-              {% elif saved == 'done-trip-' ~ start or clock >= end %}
-              Reise beendet
-              {% elif target and not (12 <= states(target) | float(-1) <= 22) %}
-              Urlaubstemperatur prüfen
-              {% elif clock >= start %}
-              Abreise fällig · Absenkung noch nicht aktiv
-              {% else %}
-              **Reise geplant**
-              {% endif %}
-              {% if (active and not early and due > clock and due > since) or
-                    (not active and start > clock and end > start and (saved == '' or
-                    (saved.startswith('done-') and saved != 'done-trip-' ~ start))) %}
-
-              {{ 'Rückkehr in' if active else 'Abreise in' }} **{{ mins // 1440 }} d · {{ mins % 1440 // 60 }} h · {{ mins % 60 }} min**
-              {% endif %}{% endraw %}
-          - type: entities
-            title: Reise planen
-            show_header_toggle: false
-            entities:
-{% for helper,label in [('departure','Abreise'),('arrival','Rückkehr'),('away_helper','Urlaubstemperatur')] if bindings.get(helper) %}
-              - entity: {{ bindings[helper] }}
-                name: {{ label }}
-{% endfor %}
-{% if bindings.get('return_button') and bindings.get('holiday') %}
-          - type: button
-            name: Jetzt zurückkehren
-            icon: mdi:home-import-outline
-            icon_height: 30px
-            tap_action:
-              action: perform-action
-              perform_action: input_button.press
-              target:
-                entity_id: {{ bindings.return_button }}
-              confirmation:
-                text: "Aktiven Urlaub beenden und den vorherigen Sollwert wiederherstellen? Manuelle Änderungen bleiben erhalten."
-            hold_action:
-              action: none
-{% endif %}
-{% endif %}
-          - type: entities
-            show_header_toggle: false
-            entities:
-{% for sensor in (['link','fault','vito_cycling'] if key=='alerts' else ['normal','status']) %}
-              - {{ e[sensor] }}
-{% endfor %}
-{% if key=='holiday' and not (bindings.get('departure') and bindings.get('arrival') and bindings.get('snapshot')) %}
-{% for helper in ['departure','arrival','snapshot'] if bindings.get(helper) %}
-              - entity: {{ bindings[helper] }}
-                type: simple-entity
-{% endfor %}
-{% endif %}
-{% endfor %}
+{{ automation('alerts','Meldungen','bell-outline','Optolink, Brennerstörung und häufiges Takten überwachen.') }}
 {% endif %}
 {% if dashboard_options.show_diagnostics %}
   - title: Diagnose
@@ -591,10 +648,10 @@ views:
               show_header_toggle: false
             filter:
               include:
-{% for item in e.values() %}
+{% for k,item in e.items() %}
                 - entity_id: {{ item }}
                   state: unavailable
-                  options: {type: simple-entity}
+                  options: {type: simple-entity, name: "{{ short(k) }}"}
 {% endfor %}
             else:
               type: markdown

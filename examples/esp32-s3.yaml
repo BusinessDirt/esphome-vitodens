@@ -1,5 +1,5 @@
 substitutions:
-  vitodens_version: v4.0.0
+  vitodens_version: v4.1.0
 
 packages:
   vitodens:
