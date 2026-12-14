@@ -17,7 +17,7 @@ Back up the working device YAML and any local components. Keep the existing devi
 
 ```yaml
 substitutions:
-  vitodens_version: v2.1.0
+  vitodens_version: v2.2.0
 
 packages:
   vitodens:
@@ -37,6 +37,15 @@ external_components:
 For a new device see [the complete example](examples/esp32-s3.yaml). Keep `wifi_ssid`, `wifi_password` and `vitodens_api_key` in your own ESPHome secrets file. Use a random 32-byte base64 key for the encrypted API. The example uses that key for OTA. Never commit device secrets, compiled firmware or real logs.
 
 Validate the configuration and install it from ESPHome Device Builder. For an existing node choose **Install → Wirelessly**. Check **Optolink Verbindung**, **Anlagenschema** and **Heizkreise**. The reader checks the controller ID and waits for two matching schema responses before polling HK1. Keep the local backup until the update has been verified.
+
+## Home Assistant dashboard
+
+The optional [dashboard template](home-assistant/dashboard.jinja) uses built-in cards. It works with v2.1.0 and v2.2.0 without a firmware update. It generates a static dashboard using the entity IDs on your installation.
+
+1. With the ESPHome device connected, paste the entire template into **Developer tools → Template** in Home Assistant. Copy the rendered result starting with `title: Vitodens`.
+2. If detection fails, set `anchor` to the entity ID of **Optolink Verbindung**. For renamed entities use the reported keys in `overrides`. The template checks each ID against the device and domain. Enable any missing entities first.
+3. Create a new empty dashboard under **Settings → Dashboards**. Open it, choose **Edit dashboard → ⋮ → Raw configuration editor** and replace the empty configuration with the rendered YAML. Save. Repeat generation if entity IDs change. Keep a backup of any local edits.
+4. Check the readings under **Übersicht**. **Statistik** uses Recorder statistics for the two cumulative counters. The first day may be partial, and updates can lag. **Steuerung** shows the settings only while connected and unlocked. Visibility is no access control. The dashboard does not enable writes automatically.
 
 ## Controls and limits
 
@@ -70,7 +79,7 @@ python -m pip install -r requirements.txt
 bash tests/check.sh
 ```
 
-The check runs both host tests, creates a temporary local Git fixture, validates both Git imports and compiles the ESP32-S3 firmware with temporary credentials. ESP-IDF downloads may be required. No compiled images or secrets are published.
+The check renders the dashboard with simulated device data, runs both host tests, creates a temporary local Git fixture, validates both Git imports and compiles the ESP32-S3 firmware with temporary credentials. ESP-IDF downloads may be required. No compiled images or secrets are published.
 
 For a new release update VERSION, the version in the example and README, and CHANGELOG.md together. The release job runs after successful checks on main and skips existing releases. Review write changes against actual hardware before deploying.
 

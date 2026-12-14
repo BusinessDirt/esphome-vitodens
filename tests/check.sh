@@ -1,6 +1,7 @@
 #!/usr/bin/env bash
 set -euo pipefail
 cd "$(dirname "$0")/.."
+python tests/dashboard.py
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
 for test in replay control; do
