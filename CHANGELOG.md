@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.7.0
+
+- Add automatic electricity readings in kWh for today and yesterday. Use only today in Home Assistant Energy. Raw diagnostics remain available.
+- Remove redundant HK1 and HC1 prefixes from 13 heating circuit labels. The schedule selector retains its circuit identifier. Check existing entity IDs, dashboards and automations when upgrading.
+- Update both dashboard generators for the new labels and electricity readings. Test legacy names, a daily reset, invalid data and recovery after a failed query.
+
 ## v2.6.0
 
 This release combines the planned 2.5 analytics and 2.6 controller features. Upgrade directly from v2.4.0. Keep the existing package path for German.

@@ -5,6 +5,8 @@
   'read_day': 'button.Zeitprogramm lesen',
   'apply_day': 'button.Zeitprogramm übernehmen',
   'read_error': 'button.Fehlerspeicher lesen',
+  'electric_today': 'sensor.Stromverbrauch heute',
+  'electric_yesterday': 'sensor.Stromverbrauch gestern',
   'today_power': 'button.Stromverbrauch heute lesen',
   'past_power': 'button.Stromverbrauch gestern lesen',
   'gas_button': 'button.Gasdiagnose Vortag',
@@ -27,8 +29,8 @@
   'burner': 'binary_sensor.Brenner aktiv (aus Modulation)',
   'charge': 'binary_sensor.Speicherladepumpe',
   'circ': 'binary_sensor.Zirkulationspumpe',
-  'eco': 'binary_sensor.HK1 Sparbetrieb',
-  'party': 'binary_sensor.HK1 Partybetrieb',
+  'eco': 'binary_sensor.Sparbetrieb',
+  'party': 'binary_sensor.Partybetrieb',
   'fault': 'binary_sensor.Brennerstörung',
   'outside': 'sensor.Außentemperatur',
   'boiler': 'sensor.Kesseltemperatur',
@@ -40,10 +42,10 @@
   'starts': 'sensor.Brennerstarts',
   'hours': 'sensor.Brennerbetriebsstunden',
   'tank_target': 'sensor.Warmwasser Solltemperatur',
-  'normal': 'sensor.HK1 Raum-Solltemperatur',
-  'reduced': 'sensor.HK1 Reduzierte Raumtemperatur',
-  'slope': 'sensor.HK1 Heizkennlinie Neigung',
-  'level': 'sensor.HK1 Heizkennlinie Niveau',
+  'normal': 'sensor.Raum-Solltemperatur',
+  'reduced': 'sensor.Reduzierte Raumtemperatur',
+  'slope': 'sensor.Heizkennlinie Neigung',
+  'level': 'sensor.Heizkennlinie Niveau',
   'target': 'sensor.Kessel-Solltemperatur',
   'gas_h': 'sensor.Gasverbrauch Heizung heute',
   'gas_w': 'sensor.Gasverbrauch Warmwasser heute',
@@ -55,18 +57,18 @@
   'flow': 'sensor.Volumenstrom',
   'circuits': 'sensor.Heizkreise',
   'scheme': 'sensor.Anlagenschema',
-  'mode': 'sensor.HK1 Betriebsart',
+  'mode': 'sensor.Betriebsart',
   'error': 'sensor.Fehlerstatus Brennersteuergerät',
   'status': 'sensor.Schreibstatus',
   'dhw': 'water_heater.Warmwasserspeicher Steuerung',
   'heat': 'climate.Heizung Haus',
-  'set_mode': 'select.HK1 Betriebsart wählen',
+  'set_mode': 'select.Betriebsart wählen',
   'unlock': 'switch.Schreibfreigabe 5 Minuten',
-  'set_eco': 'switch.HK1 Sparbetrieb schalten',
-  'set_party': 'switch.HK1 Partybetrieb schalten',
-  'set_reduced': 'number.HK1 Reduzierte Raumtemperatur einstellen',
-  'set_slope': 'number.HK1 Neigung einstellen',
-  'set_level': 'number.HK1 Niveau einstellen'
+  'set_eco': 'switch.Sparbetrieb schalten',
+  'set_party': 'switch.Partybetrieb schalten',
+  'set_reduced': 'number.Reduzierte Raumtemperatur einstellen',
+  'set_slope': 'number.Neigung einstellen',
+  'set_level': 'number.Niveau einstellen'
 } -%}
 {% set candidates = [anchor] if anchor else states.binary_sensor | selectattr('name', 'search', 'Optolink Verbindung$') | map(attribute='entity_id') | list -%}
 {% set dev = config_entry_id(candidates[0]) if candidates | length == 1 else none -%}
@@ -83,13 +85,19 @@ Gefunden: {{ candidates | join(', ') or 'kein passendes Gerät' }}
 {% for key, spec in wanted.items() -%}
 {% set domain, label = spec.split('.', 1) -%}
 {% set manual = candidates[0] if key == 'link' else overrides.get(key) -%}
-{% set matches = namespace(ids=[]) -%}
+{% set matches = namespace(ids=[], current=[]) -%}
 {% for eid in ids if eid.startswith(domain ~ '.') -%}
 {% set name = state_attr(eid, 'friendly_name') or '' -%}
 {% if (manual and eid == manual and name) or (not manual and (name == label or name.endswith(' ' ~ label))) -%}
 {% set matches.ids = matches.ids + [eid] -%}
+{% if not ((' ' ~ name).endswith(' HK1 ' ~ label)) -%}
+{% set matches.current = matches.current + [eid] -%}
+{% endif -%}
 {% endif -%}
 {% endfor -%}
+{% if matches.ids | length > 1 and matches.current | length == 1 -%}
+{% set matches.ids = matches.current -%}
+{% endif -%}
 {% if matches.ids | length == 1 -%}
 {% set ns.found = dict(ns.found, **{key: matches.ids[0]}) -%}
 {% else -%}
@@ -252,6 +260,8 @@ views:
       - type: entities
         title: Betriebsanalyse
         entities:
+          - {{ e.electric_today }}
+          - {{ e.electric_yesterday }}
           - {{ e.vito_cycling }}
           - {{ e.vito_hour }}
           - {{ e.vito_day }}

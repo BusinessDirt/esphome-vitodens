@@ -259,6 +259,9 @@ class Reader {
   using Task = Extra::Task;
   Extra extra;
   uint32_t errors = 0, success = 0;
+  // A controller may support one daily register but not the other. Suspend
+  // only the failing automatic query until a manual read succeeds or reboot.
+  bool electricity_paused[2]{};
   bool begin_extra(uint32_t now, uint16_t address, uint8_t length) {
     if (index == count || !address || !ready(now) || job != Job::none || gas_next || extra.busy())
       return false;
@@ -354,7 +357,9 @@ class Reader {
   bool read_fault(uint32_t now, unsigned slot) {
     return slot < 10 && begin_extra(now, 0x7507 + slot * 9, 9);
   }
-  bool read_power(uint32_t now, bool yesterday) {
+  bool read_power(uint32_t now, bool yesterday, bool automatic = false) {
+    if (automatic && (armed || electricity_paused[yesterday]))
+      return false;
     return begin_extra(now, yesterday ? 0x926C : 0x9268, 4);
   }
   bool write_day(uint32_t now, unsigned group, unsigned day, const char* text) {
@@ -443,6 +448,9 @@ class Reader {
       if (extra.committed())
         stop_job(tr("Ergebnis unklar. Anzeige prüfen. Gesperrt",
                     "Unknown result. Check display. Locked"));
+      if (phase == Phase::receive && index == count &&
+          (extra.address == 0x9268 || extra.address == 0x926C))
+        electricity_paused[extra.address == 0x926C] = true;
       extra = Extra{};
       gas_next = 0;
       connected = false;
@@ -511,6 +519,8 @@ class Reader {
               extra_reply(now);
             else
               extra.task = Task::idle;
+            if (extra.address == 0x9268 || extra.address == 0x926C)
+              electricity_paused[extra.address == 0x926C] = false;
             report(count, 0, "OK");
           }
           index = schema;

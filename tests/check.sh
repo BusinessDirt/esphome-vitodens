@@ -8,7 +8,7 @@ python tests/dashboard.py
 python tests/dashboard.py en
 tmp="$(mktemp -d)"
 trap 'rm -rf "$tmp"' EXIT
-for test in replay control heat gas analysis program; do
+for test in replay control heat gas analysis program electricity; do
   g++ -std=c++17 -Wall -Wextra -Werror -pedantic -fsanitize=undefined -fno-sanitize-recover=all "tests/$test.cpp" components/vitodens/vitodens.cpp -o "$tmp/$test"
   "$tmp/$test"
 done

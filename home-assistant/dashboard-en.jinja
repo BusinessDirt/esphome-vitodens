@@ -5,6 +5,8 @@
   'read_day': 'button.Read schedule',
   'apply_day': 'button.Apply schedule',
   'read_error': 'button.Read fault history',
+  'electric_today': 'sensor.Electricity today',
+  'electric_yesterday': 'sensor.Electricity yesterday',
   'today_power': 'button.Read electricity today',
   'past_power': 'button.Read electricity yesterday',
   'gas_button': 'button.Gas diagnostic yesterday',
@@ -27,8 +29,8 @@
   'burner': 'binary_sensor.Burner active (from modulation)',
   'charge': 'binary_sensor.Cylinder charging pump',
   'circ': 'binary_sensor.Circulation pump',
-  'eco': 'binary_sensor.HC1 Economy mode',
-  'party': 'binary_sensor.HC1 Party mode',
+  'eco': 'binary_sensor.Economy mode',
+  'party': 'binary_sensor.Party mode',
   'fault': 'binary_sensor.Burner fault',
   'outside': 'sensor.Outside temperature',
   'boiler': 'sensor.Boiler temperature',
@@ -40,10 +42,10 @@
   'starts': 'sensor.Burner starts',
   'hours': 'sensor.Burner operating hours',
   'tank_target': 'sensor.Hot water target',
-  'normal': 'sensor.HC1 Room target',
-  'reduced': 'sensor.HC1 Reduced room target',
-  'slope': 'sensor.HC1 Heating curve slope',
-  'level': 'sensor.HC1 Heating curve offset',
+  'normal': 'sensor.Room target',
+  'reduced': 'sensor.Reduced room target',
+  'slope': 'sensor.Heating curve slope',
+  'level': 'sensor.Heating curve offset',
   'target': 'sensor.Boiler target temperature',
   'gas_h': 'sensor.Heating gas today',
   'gas_w': 'sensor.Hot water gas today',
@@ -55,18 +57,18 @@
   'flow': 'sensor.Volume flow',
   'circuits': 'sensor.Heating circuits',
   'scheme': 'sensor.System layout',
-  'mode': 'sensor.HC1 Operating mode',
+  'mode': 'sensor.Operating mode',
   'error': 'sensor.Burner controller error',
   'status': 'sensor.Write status',
   'dhw': 'water_heater.Hot water control',
   'heat': 'climate.Home heating',
-  'set_mode': 'select.HC1 Select operating mode',
+  'set_mode': 'select.Select operating mode',
   'unlock': 'switch.Allow writes for 5 minutes',
-  'set_eco': 'switch.HC1 Set economy mode',
-  'set_party': 'switch.HC1 Set party mode',
-  'set_reduced': 'number.HC1 Set reduced room target',
-  'set_slope': 'number.HC1 Set slope',
-  'set_level': 'number.HC1 Set offset'
+  'set_eco': 'switch.Set economy mode',
+  'set_party': 'switch.Set party mode',
+  'set_reduced': 'number.Set reduced room target',
+  'set_slope': 'number.Set slope',
+  'set_level': 'number.Set offset'
 } -%}
 {% set candidates = [anchor] if anchor else states.binary_sensor | selectattr('name', 'search', 'Optolink connection$') | map(attribute='entity_id') | list -%}
 {% set dev = config_entry_id(candidates[0]) if candidates | length == 1 else none -%}
@@ -83,13 +85,19 @@ Found: {{ candidates | join(', ') or 'no matching device' }}
 {% for key, spec in wanted.items() -%}
 {% set domain, label = spec.split('.', 1) -%}
 {% set manual = candidates[0] if key == 'link' else overrides.get(key) -%}
-{% set matches = namespace(ids=[]) -%}
+{% set matches = namespace(ids=[], current=[]) -%}
 {% for eid in ids if eid.startswith(domain ~ '.') -%}
 {% set name = state_attr(eid, 'friendly_name') or '' -%}
 {% if (manual and eid == manual and name) or (not manual and (name == label or name.endswith(' ' ~ label))) -%}
 {% set matches.ids = matches.ids + [eid] -%}
+{% if not ((' ' ~ name).endswith(' HC1 ' ~ label)) -%}
+{% set matches.current = matches.current + [eid] -%}
+{% endif -%}
 {% endif -%}
 {% endfor -%}
+{% if matches.ids | length > 1 and matches.current | length == 1 -%}
+{% set matches.ids = matches.current -%}
+{% endif -%}
 {% if matches.ids | length == 1 -%}
 {% set ns.found = dict(ns.found, **{key: matches.ids[0]}) -%}
 {% else -%}
@@ -252,6 +260,8 @@ views:
       - type: entities
         title: Operating statistics
         entities:
+          - {{ e.electric_today }}
+          - {{ e.electric_yesterday }}
           - {{ e.vito_cycling }}
           - {{ e.vito_hour }}
           - {{ e.vito_day }}

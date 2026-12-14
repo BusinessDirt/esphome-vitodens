@@ -3,6 +3,34 @@
 #include <cstdint>
 
 namespace vitodens {
+// HO2B supplies unsigned little-endian Wh. Reject missing values and
+// implausible daily electricity totals before they enter HA statistics.
+inline uint32_t electricity_wh(const uint8_t* b) {
+  return uint32_t(b[0]) | uint32_t(b[1]) << 8 | uint32_t(b[2]) << 16 | uint32_t(b[3]) << 24;
+}
+inline float electricity_kwh(uint32_t wh) { return wh <= 24000 ? wh / 1000.0f : NAN; }
+
+// A single low reading must not be interpreted by HA as a new meter cycle.
+// The first two readings after midnight can differ as the boiler consumes power.
+struct ElectricityDay {
+  float last = NAN;
+  bool pending = false;
+  float update(uint32_t wh) {
+    const float value = electricity_kwh(wh);
+    if (!std::isfinite(value)) {
+      pending = false;
+      return NAN;
+    }
+    if (value < last && !pending) {
+      pending = true;
+      return NAN;
+    }
+    pending = false;
+    last = value;
+    return value;
+  }
+};
+
 // Store one cumulative snapshot per minute. A missing interval is not a
 // zero-start interval. Restart the window after an outage or counter reset.
 struct BurnerWindow {

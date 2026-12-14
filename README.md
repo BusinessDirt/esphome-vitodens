@@ -32,7 +32,7 @@ For a node already configured with Wi-Fi, API, OTA, USB and board settings, merg
 
 ```yaml
 substitutions:
-  vitodens_version: v2.6.0
+  vitodens_version: v2.7.0
   vito_cycle_threshold: "6"
 
 packages:
@@ -51,7 +51,7 @@ external_components:
 
 ## Updating and rolling back
 
-Back up the node YAML and Home Assistant. For a v2.4.0 Git installation, change only `vitodens_version` to `v2.6.0`, then validate and select **Install → Wirelessly**. Analytics and scheduling ship together. To roll back, restore the previous package path and [release tag](https://github.com/BusinessDirt/esphome-vitodens/releases). A firmware rollback does not reverse settings already written to the boiler.
+Back up the node YAML and Home Assistant. For a v2.6.0 Git installation, change only `vitodens_version` to `v2.7.0`, then validate and select **Install → Wirelessly**. The German and English heating circuit labels now omit HK1 and HC1 within the child device. Check entity IDs after the update and regenerate the dashboard if needed. The schedule selector still identifies the circuit. To roll back, restore the previous package path and [release tag](https://github.com/BusinessDirt/esphome-vitodens/releases). A firmware rollback does not reverse settings already written to the boiler.
 
 Switching languages can change entity IDs and statistics associations. Check scripts, automations and dashboards after changing language. On older local installations remove the local driver include before adding the Git sections. Keep the working API key, networking and OTA configuration.
 
@@ -94,7 +94,7 @@ The only schedule addresses are the seven daily slots at eight-byte intervals be
 The [optional Home Assistant blueprint](home-assistant/holiday.yaml) temporarily lowers the normal HC1 room target. It leaves the native holiday register, hot water, reduced target and weekly schedules unchanged. Home Assistant must be available to restore the previous setting.
 
 1. Create two date-and-time helpers for departure and return and a dedicated text helper (at least 64 characters, no initial value). Leave the text helper empty. Do not edit the helpers during an active trip.
-2. [Import the blueprint](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FBusinessDirt%2Fesphome-vitodens%2Fblob%2Fv2.6.0%2Fhome-assistant%2Fholiday.yaml). Create one automation for the boiler and select the three helpers, the climate entity, the write switch and the away target.
+2. [Import the blueprint](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FBusinessDirt%2Fesphome-vitodens%2Fblob%2Fv2.7.0%2Fhome-assistant%2Fholiday.yaml). Create one automation for the boiler and select the three helpers, the climate entity, the write switch and the away target.
 3. Enabling this automation authorizes it to open the shared write lock briefly at both transitions. Test a short trip while home. It runs only in heating mode with the lock initially off. It preserves a manually changed target on return.
 4. If the helper starts with `pending|`, check the physical target and lock. An interrupted or unconfirmed operation requires manual review. Restore the desired target and clear the helper after the trip. Disabling the automation during a trip prevents automatic restoration.
 
@@ -107,7 +107,8 @@ The [optional Home Assistant blueprint](home-assistant/holiday.yaml) temporarily
 - **Cycling** — Rolling one-hour and 24-hour windows use the boiler counters. Wait a full window after boot or a counter gap over 150 seconds. Runtime per start divides operating minutes by starts over 24 hours. Zero starts gives no average. The default alert threshold is six starts per rolling hour. Adjust `vito_cycle_threshold` to the installation. It is not a manufacturer fault threshold.
 - **Communication** — The error counter covers protocol failures since boot. The success percentage compares accepted replies with accepted replies plus protocol failures. It does not measure Wi-Fi signal strength.
 - **Fault history** — Select a slot from 1 to 10 and press **Read fault history**. The result contains the raw fault code and a provisional BCD timestamp. No history is cleared.
-- **Electricity** — Press **Read electricity today** or **Read electricity yesterday** for the raw 32-bit values at 0x9268 and 0x926C. Verify the unit and scale on the display before converting to energy. These readings are excluded from energy statistics.
+- **Electricity** — Under **Vitodens Boiler and hydraulics**, use **Electricity today** (German **Stromverbrauch heute**) for the boiler under individual electrical devices in Home Assistant Energy. Leave instantaneous power blank. Do not add a second grid source. **Electricity yesterday** is for comparison only. The first day may show only the increase since setup.
+- **Electricity polling** — Today's register (0x9268) is queried every minute and yesterday's (0x926C) every five minutes. The driver converts integer Wh to kWh and confirms a drop before publishing a new daily cycle. It skips automatic reads while unlocked or busy. A communication failure during an electricity query pauses automatic reads of that register until a successful manual read or reboot. The manual read buttons still expose raw Wh. Values above 24,000 Wh per day are filtered as implausible for this residential boiler.
 
 ## Troubleshooting
 
@@ -123,7 +124,7 @@ The [optional Home Assistant blueprint](home-assistant/holiday.yaml) temporarily
 
 Use Python 3.12, Git, OpenSSL and g++. Install `requirements.txt` in a virtual environment and run `bash tests/check.sh`. The suite simulates P300 traffic, tests the dashboard generators and holiday decisions, and builds both firmware languages against a temporary Git repository. The English files are generated from German sources and [the translation table](tools/en.json) using `python tools/translate.py`.
 
-Hardware evidence covers basic readings, the normal room target and daily gas totals on one installation. New schedule writes, fault records, electricity registers and the holiday automation still require on-site verification. No CI test operates a real boiler.
+Hardware evidence covers basic readings, the normal room target, daily gas totals, a Monday HC1 schedule response and two electricity readings consistent with the rounded boiler display. Schedule writes, fault records, automatic electricity polling and the holiday automation still require on-site verification. No CI test operates a real boiler.
 
 [OpenV register map](https://github.com/openv/vcontrold/blob/master/xml/300/vito.xml) · [ESPHome packages](https://esphome.io/components/packages/) · [Home Assistant gas tracking](https://www.home-assistant.io/docs/energy/gas/)
 

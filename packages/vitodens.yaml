@@ -67,11 +67,11 @@ binary_sensor:
     id: vito_circ
     device_id: vito_dhw_device
   - platform: template
-    name: "HK1 Sparbetrieb"
+    name: "Sparbetrieb"
     id: vito_eco
     device_id: vito_hk1
   - platform: template
-    name: "HK1 Partybetrieb"
+    name: "Partybetrieb"
     id: vito_party
     device_id: vito_hk1
   - platform: template
@@ -81,6 +81,29 @@ binary_sensor:
     device_class: problem
 
 sensor:
+  # Only the current day is a resetting counter. Yesterday is display-only.
+  - platform: template
+    name: "Stromverbrauch heute"
+    id: vito_electric_today
+    device_id: vito_boiler
+    update_interval: never
+    unit_of_measurement: "kWh"
+    device_class: energy
+    state_class: total_increasing
+    accuracy_decimals: 3
+    filters:
+      - timeout: 8min
+  - platform: template
+    name: "Stromverbrauch gestern"
+    id: vito_electric_yesterday
+    device_id: vito_boiler
+    update_interval: never
+    unit_of_measurement: "kWh"
+    device_class: energy
+    accuracy_decimals: 3
+    filters:
+      - timeout: 20min
+
   # Counter deltas need a complete window before they are reported.
   - platform: template
     name: "Brennerstarts letzte Stunde"
@@ -246,7 +269,7 @@ sensor:
     filters:
       - timeout: 120s
   - platform: template
-    name: "HK1 Raum-Solltemperatur"
+    name: "Raum-Solltemperatur"
     id: vito_s13
     device_id: vito_hk1
     update_interval: never
@@ -257,7 +280,7 @@ sensor:
     filters:
       - timeout: 120s
   - platform: template
-    name: "HK1 Reduzierte Raumtemperatur"
+    name: "Reduzierte Raumtemperatur"
     id: vito_s14
     device_id: vito_hk1
     update_interval: never
@@ -268,7 +291,7 @@ sensor:
     filters:
       - timeout: 120s
   - platform: template
-    name: "HK1 Heizkennlinie Neigung"
+    name: "Heizkennlinie Neigung"
     id: vito_s15
     device_id: vito_hk1
     update_interval: never
@@ -277,7 +300,7 @@ sensor:
     filters:
       - timeout: 660s
   - platform: template
-    name: "HK1 Heizkennlinie Niveau"
+    name: "Heizkennlinie Niveau"
     id: vito_s16
     device_id: vito_hk1
     update_interval: never
@@ -394,7 +417,7 @@ text_sensor:
     entity_category: diagnostic
     update_interval: never
   - platform: template
-    name: "HK1 Betriebsart"
+    name: "Betriebsart"
     id: vito_mode
     device_id: vito_hk1
     update_interval: never
@@ -465,7 +488,7 @@ select:
     options: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]
     optimistic: true
   - platform: template
-    name: "HK1 Betriebsart wählen"
+    name: "Betriebsart wählen"
     id: vito_program
     device_id: vito_hk1
     options:
@@ -510,7 +533,7 @@ switch:
           vitodens::controller().lock();
           id(vito_enable).publish_state(false);
   - platform: template
-    name: "HK1 Sparbetrieb schalten"
+    name: "Sparbetrieb schalten"
     id: vito_ctrl18
     device_id: vito_hk1
     restore_mode: DISABLED
@@ -520,7 +543,7 @@ switch:
     turn_off_action:
       - lambda: vitodens::controller().request(18,0,millis());
   - platform: template
-    name: "HK1 Partybetrieb schalten"
+    name: "Partybetrieb schalten"
     id: vito_ctrl19
     device_id: vito_hk1
     restore_mode: DISABLED
@@ -532,7 +555,7 @@ switch:
 
 number:
   - platform: template
-    name: "HK1 Reduzierte Raumtemperatur einstellen"
+    name: "Reduzierte Raumtemperatur einstellen"
     id: vito_ctrl14
     device_id: vito_hk1
     min_value: 3
@@ -546,7 +569,7 @@ number:
       - lambda: vitodens::controller().request(14,x,millis());
     unit_of_measurement: "°C"
   - platform: template
-    name: "HK1 Neigung einstellen"
+    name: "Neigung einstellen"
     id: vito_ctrl15
     device_id: vito_hk1
     min_value: 0.2
@@ -559,7 +582,7 @@ number:
     set_action:
       - lambda: vitodens::controller().request(15,x,millis());
   - platform: template
-    name: "HK1 Niveau einstellen"
+    name: "Niveau einstellen"
     id: vito_ctrl16
     device_id: vito_hk1
     min_value: -13
@@ -620,6 +643,15 @@ button:
                 "gas",
                 "Abgelehnt: Verbindung, HK1, Schreibsperre oder laufende Abfrage prüfen");
 interval:
+  # Offset electricity reads from gas polling and yield to user operations.
+  - interval: 60s
+    startup_delay: 30s
+    then:
+      - lambda: vitodens::controller().read_power(millis(), false, true);
+  - interval: 5min
+    startup_delay: 45s
+    then:
+      - lambda: vitodens::controller().read_power(millis(), true, true);
   - interval: 60s
     startup_delay: 15s
     then:
@@ -696,8 +728,15 @@ interval:
                     1 + (a - 0x7507) / 9, b[0], b[1], b[2], b[3], b[4], b[6], b[7], b[8]);
                 id(vito_history).publish_state(line);
               } else {
-                const uint32_t raw =
-                    b[0] | uint32_t(b[1]) << 8 | uint32_t(b[2]) << 16 | uint32_t(b[3]) << 24;
+                static vitodens::ElectricityDay electricity;
+                const uint32_t raw = vitodens::electricity_wh(b);
+                if (a == 0x9268) {
+                  const float kwh = electricity.update(raw);
+                  if (std::isfinite(kwh))
+                    id(vito_electric_today).publish_state(kwh);
+                } else if (a == 0x926C) {
+                  id(vito_electric_yesterday).publish_state(vitodens::electricity_kwh(raw));
+                }
                 snprintf(line, sizeof(line), "0x%04X | %lu", a, (unsigned long)raw);
                 id(vito_electric).publish_state(line);
               }
