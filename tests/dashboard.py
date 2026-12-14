@@ -17,9 +17,9 @@ for group, items in package.items():
         if 'name' in item and group != 'button':
             domain = 'sensor' if group == 'text_sensor' else group
             names[f'{domain}.custom_{len(names)}'] = 'Test ' + item['name']
-assert len(names) == 39
+assert len(names) == 44
 devices = {item['id'] for item in package['esphome']['devices'] if item['relation'] == 'child'}
-assert len(devices) == 4
+assert len(devices) == 5
 groups = {item['name']: item.get('device_id') for items in package.values()
           if isinstance(items, list) for item in items if 'name' in item}
 assert set(groups.values()) == devices | {None}

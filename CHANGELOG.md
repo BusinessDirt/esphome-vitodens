@@ -1,5 +1,11 @@
 # Changelog
 
+## v2.4.0
+
+- Add the Vitodens Gasverbrauch child with opt-in polling and three daily kWh sensors.
+- Extend the existing diagnostic button to read both yesterday and today. Check today's total against the boiler before enabling Gasverbrauch erfassen.
+- Add gas readings to the optional dashboard. Test partial reads, register order, daily decreases and invalid values. No new boiler writes.
+
 ## v2.3.0
 
 - Organize the existing entities under four ESPHome child devices. Check entity IDs and parent-wide actions after updating.

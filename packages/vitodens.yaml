@@ -13,6 +13,10 @@ esphome:
       name: "Vitodens Brenner"
       relation: child
 
+    - id: vito_gas
+      name: "Vitodens Gasverbrauch"
+      relation: child
+
 vitodens:
 
 usb_host:
@@ -251,7 +255,47 @@ sensor:
     state_class: total_increasing
     accuracy_decimals: 3
 
+  - platform: template
+    name: "Gasverbrauch Heizung heute"
+    id: vito_gas_heating
+    device_id: vito_gas
+    update_interval: never
+    unit_of_measurement: "kWh"
+    device_class: energy
+    state_class: total_increasing
+    accuracy_decimals: 0
+    filters:
+      - timeout: 8min
+  - platform: template
+    name: "Gasverbrauch Warmwasser heute"
+    id: vito_gas_water
+    device_id: vito_gas
+    update_interval: never
+    unit_of_measurement: "kWh"
+    device_class: energy
+    state_class: total_increasing
+    accuracy_decimals: 0
+    filters:
+      - timeout: 8min
+  - platform: template
+    name: "Gasverbrauch Gesamt heute"
+    id: vito_gas_total
+    device_id: vito_gas
+    update_interval: never
+    unit_of_measurement: "kWh"
+    device_class: energy
+    state_class: total_increasing
+    accuracy_decimals: 0
+    filters:
+      - timeout: 8min
+
 text_sensor:
+  - platform: template
+    name: "Gasdiagnose heute"
+    id: vito_gas_check
+    device_id: vito_gas
+    entity_category: diagnostic
+    update_interval: never
   - platform: template
     name: "Heizkreise"
     id: vito_hk
@@ -329,6 +373,18 @@ select:
             }
 
 switch:
+  - platform: template
+    name: "Gasverbrauch erfassen"
+    device_id: vito_gas
+    id: vito_gas_enabled
+    entity_category: config
+    optimistic: true
+    restore_mode: RESTORE_DEFAULT_OFF
+    turn_off_action:
+      - lambda: |-
+          id(vito_gas_heating).publish_state(NAN);
+          id(vito_gas_water).publish_state(NAN);
+          id(vito_gas_total).publish_state(NAN);
   - platform: template
     name: "Schreibfreigabe 5 Minuten"
     id: vito_enable
@@ -417,11 +473,22 @@ button:
             ESP_LOGW("gas", "Abgelehnt: Verbindung, HK1, Schreibsperre oder laufende Abfrage prüfen");
 
 interval:
+  - interval: 60s
+    startup_delay: 15s
+    then:
+      - lambda: |-
+          if (id(vito_gas_enabled).state)
+            vitodens::controller().probe_gas(millis(), true);
   - interval: 10ms
     then:
       - lambda: |-
           auto &reader=vitodens::controller();
           static int program=-1;
+          static vitodens::GasDay gas_day;
+          static uint32_t gas_h = 0;
+          static bool got_h = false;
+          if (!id(vito_gas_enabled).state && (gas_day.started || gas_day.pending))
+            gas_day = vitodens::GasDay{};
           static vitodens::HeatEstimate heat;
           auto reset_heat = [&]() {
             if (heat.reset()) id(vito_kw).publish_state(NAN);
@@ -453,6 +520,8 @@ interval:
             if (!valid) ESP_LOGW("optolink","0x%04X %s",addr,status);
             if (!i) {
               if(!valid) {
+                got_h = false;
+                gas_day.pending = false;
                 reset_heat();
                 detection.observe(0);
                 program=-1;
@@ -462,11 +531,38 @@ interval:
               return;
             }
             if (i>=vitodens::gas_start) {
-              if (valid) {
-                unsigned long raw = reader.gas_value();
-                ESP_LOGI("gas","Vortag %s 0x%04X Rohwert %lu (0x%08lX)",
-                  i==vitodens::gas_start ? "Heizung" : "Warmwasser",addr,raw,raw);
-              } else ESP_LOGW("gas","Keine gültige Antwort für 0x%04X",addr);
+              if (!valid) {
+                got_h = false;
+                id(vito_gas_check).publish_state("Lesefehler");
+                if (id(vito_gas_enabled).state) id(vito_gas_enabled).turn_off();
+                return;
+              }
+              const uint32_t raw = reader.gas_value();
+              const bool today = i >= vitodens::gas_today;
+              const bool heating = (i-vitodens::gas_start)%2 == 0;
+              ESP_LOGI("gas","%s %s 0x%04X Rohwert %lu",today ? "Heute" : "Vortag",
+                       heating ? "Heizung" : "Warmwasser",addr,(unsigned long)raw);
+              if (!today) return;
+              if (heating) {
+                gas_h = raw;
+                got_h = true;
+              } else if (got_h) {
+                got_h = false;
+                if (gas_h > 1000 || raw > 1000 || gas_h + raw > 1000) {
+                  id(vito_gas_check).publish_state("Unplausible Werte");
+                  if (id(vito_gas_enabled).state) id(vito_gas_enabled).turn_off();
+                  return;
+                }
+                char summary[96];
+                snprintf(summary,sizeof(summary),"Heizung %u + Warmwasser %u = %u kWh",
+                         (unsigned)gas_h,(unsigned)raw,(unsigned)(gas_h+raw));
+                id(vito_gas_check).publish_state(summary);
+                if (id(vito_gas_enabled).state && gas_day.update(gas_h,raw)) {
+                  id(vito_gas_heating).publish_state(gas_day.heating);
+                  id(vito_gas_water).publish_state(gas_day.water);
+                  id(vito_gas_total).publish_state(gas_day.total());
+                }
+              }
               return;
             }
             if (i>=vitodens::schema) {

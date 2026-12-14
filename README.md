@@ -17,7 +17,7 @@ Back up the working device YAML and any local components. Keep the existing devi
 
 ```yaml
 substitutions:
-  vitodens_version: v2.3.0
+  vitodens_version: v2.4.0
 
 packages:
   vitodens:
@@ -38,15 +38,16 @@ For a new device see [the complete example](examples/esp32-s3.yaml). Keep `wifi_
 
 Validate the configuration and install it from ESPHome Device Builder. For an existing node choose **Install → Wirelessly**. Check **Optolink Verbindung**, **Anlagenschema** and **Heizkreise**. The reader checks the controller ID and waits for two matching schema responses before polling HK1. Keep the local backup until the update has been verified.
 
-## Upgrade to v2.3.0
+## Upgrade to v2.4.0
 
-Back up Home Assistant and the working YAML first. Change only `vitodens_version` to `v2.3.0` in the existing Git setup, validate and install wirelessly. Check the ESPHome integration after reconnecting. The parent keeps the link, system diagnostics, outdoor temperature, gas test and write lock. Four logical children group the other entities.
+Back up Home Assistant and the working YAML first. Change only `vitodens_version` to `v2.4.0` in the existing Git setup, validate and install wirelessly. Check the ESPHome integration after reconnecting. The parent keeps the link, system diagnostics, outdoor temperature, gas test and write lock. Five logical children group the other entities.
 
 | Child | Contents |
 | --- | --- |
 | Vitodens Heizkreis 1 | HK1 settings, operating mode, climate and controls |
 | Vitodens Warmwasser | Tank, target, pumps and water heater |
 | Vitodens Kessel und Hydraulik | Boiler, calculated return, pump, flow and heat estimates |
+| Vitodens Gasverbrauch | Daily gas estimates and opt-in polling |
 | Vitodens Brenner | Burner state, modulation, flue temperature, counters and faults |
 
 Moving an entity can change its ID or statistics history. Check automations, scripts and dashboards before using controls. Avoid targeting the entire parent in actions because Home Assistant may include children. Target individual entities. Keep old statistics until you verify continuity.
@@ -55,11 +56,18 @@ Moving an entity can change its ID or statistics history. Check automations, scr
 
 Water-side output in kW is estimated as 0.001163 × L/h × positive temperature difference in K. Boiler temperature approximates supply temperature and return temperature is calculated. This includes heat transferred during tank charging where measured by the same circuit. The kWh estimate integrates consecutive readings by the trapezoidal rule. Missing samples, disconnects and intervals over 35 seconds break integration. The counter restarts at zero on boot. Home Assistant tracks increases with `total_increasing`. Neither value measures gas or electrical consumption.
 
-To check the [community-reported HO2B registers](https://community.viessmann.de/t5/Gas/Vitodens-300-W-und-Vitocell-300-W/m-p/272600), open ESPHome logs once HK1 is confirmed. Leave write access off. Press **Gasdiagnose Vortag** once on the parent. It requests four bytes each from 0x9004 (heating) and 0x9138 (hot water) using P300 reads. An unsupported request may briefly interrupt polling. There is no automatic retry of this diagnostic. Compare the two `[gas]` log entries with yesterday's figures and units on the boiler. Availability, encoding and scale are unverified. These daily readings are not cumulative meters. For whole-home gas use a measured gas total where available.
+### Enable daily gas statistics
+
+1. After HK1 is confirmed, keep write access locked. Press **Gasdiagnose Vortag** once on the parent. It reads yesterday's heating and DHW (0x9004, 0x9138) followed by today's (0x9000, 0x9134). Each is a four-byte little-endian value interpreted as whole kWh. ESPHome logs show all four. An unsupported request can briefly interrupt polling.
+2. On **Vitodens Gasverbrauch**, compare **Gasdiagnose heute** with today's total on the boiler. Yesterday's register sum matched the displayed daily total on one B3HB. Verify today's addresses on your controller before enabling statistics. If the total differs, leave polling off.
+3. Turn on **Gasverbrauch erfassen**. The switch is local, defaults off and remembers its setting. It polls only today's pair every minute while write access is locked. Two matching pairs are required initially and after a decrease. Missing readings expire after eight minutes. A failed gas read or implausible value turns off polling. Inspect the logs before re-enabling.
+4. In Home Assistant Energy settings, select **Gasverbrauch Gesamt heute** as the single gas source in kWh. Optionally add **Gasverbrauch Heizung heute** and **Gasverbrauch Warmwasser heute** as individual gas devices. Adding all three as sources doubles the total. If a separate whole-home meter is already the source, keep it and avoid adding the boiler as a second source for the same gas.
+
+These are boiler estimates, not billing measurements. Daily energy sensors use `total_increasing`. Home Assistant records increases from the first observed value and detects the daily drop. The first day will be partial. Yesterday is diagnostic only. Missed rollovers, especially during outages, may cause discrepancies. No historical data is imported.
 
 ## Home Assistant dashboard
 
-The optional [dashboard template](home-assistant/dashboard.jinja) uses built-in cards. Use the template matching the installed firmware. For v2.1.0 or v2.2.0 use the [older template](https://github.com/BusinessDirt/esphome-vitodens/blob/v2.2.0/home-assistant/dashboard.jinja). It generates a static dashboard using the entity IDs on your installation.
+The optional [dashboard template](home-assistant/dashboard.jinja) uses built-in cards. Use the template matching the installed firmware. For v2.3.0 see [its template](https://github.com/BusinessDirt/esphome-vitodens/blob/v2.3.0/home-assistant/dashboard.jinja). For v2.1.0 or v2.2.0 use the [older template](https://github.com/BusinessDirt/esphome-vitodens/blob/v2.2.0/home-assistant/dashboard.jinja). It generates a static dashboard using the entity IDs on your installation.
 
 1. With the ESPHome device connected, paste the entire template into **Developer tools → Template** in Home Assistant. Copy the rendered result starting with `title: Vitodens`.
 2. If detection fails, set `anchor` to the entity ID of **Optolink Verbindung**. For renamed entities use the reported keys in `overrides`. The template checks each ID against the ESPHome config entry and domain. Enable any missing entities first.

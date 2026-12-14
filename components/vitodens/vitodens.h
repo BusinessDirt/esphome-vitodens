@@ -72,12 +72,45 @@ inline constexpr Point points[] = {{0x00F8, 2, 1, 0, 0},  // Kennung, Big Endian
                                    {0x5738, 1, 1, 0, 255},
                                    {0x7700, 1, 1, 0, 255},
                                    {0x7700, 2, 1, 0, 65535},
-                                   // Experimental HO2B yesterday values, only on manual request.
+                                   // HO2B daily gas in kWh. Yesterday first, then today.
                                    {0x9004, 4, 1, 0, 4294967296.f},
-                                   {0x9138, 4, 1, 0, 4294967296.f}};
+                                   {0x9138, 4, 1, 0, 4294967296.f},
+                                   {0x9000, 4, 1, 0, 4294967296.f},
+                                   {0x9134, 4, 1, 0, 4294967296.f}};
 inline constexpr unsigned count = sizeof(points) / sizeof(Point);
 
-inline constexpr unsigned gas_start = count - 2;
+inline constexpr unsigned gas_start = count - 4;
+inline constexpr unsigned gas_today = gas_start + 2;
+
+// Require two consistent samples on startup and after a decrease. Never
+// publish a partial pair or mix old and new values across a failed read.
+struct GasDay {
+  uint32_t heating = 0, water = 0;
+  bool pending = false, started = false;
+  uint32_t total() const { return heating + water; }
+  bool update(uint32_t h, uint32_t w) {
+    // Sanity ceiling for this residential boiler, including all-ones markers.
+    if (h > 1000 || w > 1000 || h + w > 1000) {
+      pending = false;
+      return false;
+    }
+    if (!started || h < heating || w < water) {
+      if (!pending || h != candidate_h || w != candidate_w) {
+        candidate_h = h;
+        candidate_w = w;
+        pending = true;
+        return false;
+      }
+    }
+    pending = false;
+    started = true;
+    heating = h;
+    water = w;
+    return true;
+  }
+ private:
+  uint32_t candidate_h = 0, candidate_w = 0;
+};
 inline constexpr unsigned schema = gas_start - 2;
 inline constexpr const char* layout(unsigned code) {
   switch (code) {
@@ -252,9 +285,9 @@ class Reader {
     note("Schreibzugriff gesperrt");
   }
   uint32_t gas_value() const { return gas_raw; }
-  bool probe_gas(uint32_t now) {
+  bool probe_gas(uint32_t now, bool today_only = false) {
     if (!ready(now) || armed || job != Job::none || gas_next) return false;
-    gas_next = gas_start;
+    gas_next = today_only ? gas_today : gas_start;
     return true;
   }
   bool enable(uint32_t now) {

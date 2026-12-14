@@ -24,6 +24,11 @@
   'slope': 'sensor.HK1 Heizkennlinie Neigung',
   'level': 'sensor.HK1 Heizkennlinie Niveau',
   'target': 'sensor.Kessel-Solltemperatur',
+  'gas_h': 'sensor.Gasverbrauch Heizung heute',
+  'gas_w': 'sensor.Gasverbrauch Warmwasser heute',
+  'gas_total': 'sensor.Gasverbrauch Gesamt heute',
+  'gas_check': 'sensor.Gasdiagnose heute',
+  'gas_enabled': 'switch.Gasverbrauch erfassen',
   'kw': 'sensor.Wärmeleistung geschätzt',
   'kwh': 'sensor.Wärmemenge seit Neustart geschätzt',
   'flow': 'sensor.Volumenstrom',
@@ -205,6 +210,16 @@ views:
               - {{ e.kw }}
           - type: markdown
             content: "Schätzung aus Kesseltemperatur, berechnetem Rücklauf und Volumenstrom. Messlücken werden ausgelassen. Kein Gaszähler."
+      - type: entities
+        title: Gasverbrauch heute
+        show_header_toggle: false
+        entities:
+          - {{ e.gas_total }}
+          - {{ e.gas_h }}
+          - {{ e.gas_w }}
+          - {{ e.gas_check }}
+          - entity: {{ e.gas_enabled }}
+            type: simple-entity
       - type: history-graph
         title: Brenner und Pumpe · 24 Stunden
         hours_to_show: 24
