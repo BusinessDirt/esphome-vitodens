@@ -46,6 +46,21 @@ blueprint:
           step: 1
           mode: box
 
+    away_helper:
+      name: Optional whole-degree target in °C (12–22, overrides fixed value)
+      default: ""
+      selector:
+        entity:
+          filter:
+            - domain: input_number
+    return_button:
+      name: Optional dedicated early return button
+      default: ""
+      selector:
+        entity:
+          filter:
+            - domain: input_button
+
 mode: single
 max_exceeded: silent
 triggers:
@@ -57,18 +72,33 @@ variables:
   memory: !input snapshot
   climate_id: !input thermostat
   write_switch: !input lock
-  away_target: !input away
+  fixed_target: !input away
+  away_id: !input away_helper
+  button_id: !input return_button
+  away_target: "{{ states(away_id) | float(-1) if away_id else fixed_target }}"
+  clock: "{{ as_timestamp(now()) }}"
+  pressed: "{{ as_timestamp(states(button_id), 0) if button_id else 0 }}"
   depart: "{{ as_timestamp(states(start_id), 0) }}"
   arrive: "{{ as_timestamp(states(end_id), 0) }}"
   current: "{{ state_attr(climate_id, 'temperature') | float(-1) }}"
   saved: "{{ states(memory) }}"
   parts: "{{ saved.split('|') }}"
-  trip: "{{ 'trip-' ~ (depart | int) }}"
-  leaving: "{{ depart <= as_timestamp(now()) < arrive }}"
+  # v3.0 snapshots have four fields. New trips freeze the return time and
+  # remember activation so an earlier button press cannot end the next trip.
+  active: "{{ parts | length in [4, 6] and parts[0] == 'active' }}"
+  plan: "{{ 'trip-' ~ (depart | int) }}"
+  trip: "{{ parts[1] if active else plan }}"
+  due: "{{ parts[4] | int(0) if active and parts | length == 6 else arrive }}"
+  since: "{{ parts[5] | int(0) if active and parts | length == 6 else depart }}"
+  leaving: "{{ not active and depart > 0 and depart <= clock < arrive }}"
+  returning: >-
+    {{ active and since > 0 and due > since and
+       (parts | length == 6 or trip == plan) and
+       (clock >= due or since < pressed <= clock) }}
 conditions:
   - condition: template
     value_template: >-
-      {{ depart > 0 and arrive > depart and has_value(memory)
+      {{ (leaving or returning) and has_value(memory)
          and is_state(climate_id, 'heat') and is_state(write_switch, 'off')
          and 3 <= current <= 37 and current == current | int
          and device_id(climate_id) is not none
@@ -80,6 +110,7 @@ actions:
       - conditions: >-
           {{ leaving and (saved == '' or
              (saved.startswith('done-') and saved != 'done-' ~ trip))
+             and 12 <= away_target <= 22 and away_target == away_target | int
              and current > away_target }}
         sequence:
           - action: input_text.set_value
@@ -88,9 +119,10 @@ actions:
             data:
               value: "{{ 'pending|' ~ trip ~ '|' ~ current ~ '|' ~ away_target }}"
       - conditions: >-
-          {{ not leaving and as_timestamp(now()) >= arrive
-             and parts | length == 4 and parts[0] == 'active' and parts[1] == trip
-             and 3 <= parts[2] | float(-1) <= 37 }}
+          {{ returning and 3 <= parts[2] | float(-1) <= 37
+             and parts[2] | float(-1) == parts[2] | int(-2)
+             and 12 <= parts[3] | float(-1) <= 22
+             and parts[2] | float(-1) > parts[3] | float(-1) }}
         sequence:
           - if: "{{ current != parts[3] | float(-1) }}"
             then:
@@ -144,6 +176,7 @@ actions:
         data:
           value: >-
             {{ 'active|' ~ trip ~ '|' ~ current ~ '|' ~ away_target
+               ~ '|' ~ (arrive | int) ~ '|' ~ (clock | int)
                if leaving else 'done-' ~ trip }}
     else:
       - action: persistent_notification.create

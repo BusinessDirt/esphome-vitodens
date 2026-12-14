@@ -1,5 +1,5 @@
 {% set use_card = true -%}
-{# Optional: alerts, holiday, departure, arrival, snapshot. See README. #}
+{# Optional: alerts, holiday, departure, arrival, snapshot, away_helper, return_button. See README. #}
 {% set bindings = {} -%}
 {# Optional: Entity-ID von „Optolink Verbindung“ und abweichende IDs eintragen. #}
 {% set anchor = '' -%}
@@ -295,7 +295,105 @@ views:
             icon_height: 32px
             tap_action:
               action: url
-              url_path: https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FBusinessDirt%2Fesphome-vitodens%2Fblob%2Fv3.0.0%2Fhome-assistant%2F{{ key }}.yaml
+              url_path: https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FBusinessDirt%2Fesphome-vitodens%2Fblob%2Fv3.1.0%2Fhome-assistant%2F{{ key }}.yaml
+{% endif %}
+{% if key == 'alerts' %}
+          - type: markdown
+            title: Aktive Meldungen
+            content: |-
+              {% raw %}{% set link = states('{% endraw %}{{ e.link }}{% raw %}') %}
+              {% set fault = states('{% endraw %}{{ e.fault }}{% raw %}') %}
+              {% set cycling = states('{% endraw %}{{ e.vito_cycling }}{% raw %}') %}
+              {% if link != 'on' %}
+              <ha-alert alert-type="warning">Optolink offline · Messwerte können veraltet sein.</ha-alert>
+              {% endif %}
+              {% if fault == 'on' %}
+              <ha-alert alert-type="error">Brennerstörung · Fehlercode am Gerät prüfen.</ha-alert>
+              {% endif %}
+              {% if cycling == 'on' %}
+              <ha-alert alert-type="warning">Häufiges Takten</ha-alert>
+              {% endif %}
+              {% if link == 'on' and fault == 'off' and cycling == 'off' %}
+              <ha-alert alert-type="success">Keine aktiven Meldungen</ha-alert>
+              {% elif link == 'on' and (fault not in ['on','off'] or cycling not in ['on','off']) %}
+              Status unvollständig
+              {% endif %}{% endraw %}
+{% elif bindings.get('departure') and bindings.get('arrival') and bindings.get('snapshot') %}
+          - type: markdown
+            title: Urlaubsstatus
+            content: |-
+              {% raw %}{% set start = as_timestamp(states('{% endraw %}{{ bindings.departure }}{% raw %}'), 0) | int %}
+              {% set end = as_timestamp(states('{% endraw %}{{ bindings.arrival }}{% raw %}'), 0) | int %}
+              {% set saved = states('{% endraw %}{{ bindings.snapshot }}{% raw %}') %}
+              {% set button = '{% endraw %}{{ bindings.get('return_button','') }}{% raw %}' %}
+              {% set target = '{% endraw %}{{ bindings.get('away_helper','') }}{% raw %}' %}
+              {% set enabled = '{% endraw %}{{ bindings.get('holiday','') }}{% raw %}' %}
+              {% set clock = as_timestamp(now()) %}
+              {% set p = saved.split('|') %}
+              {% set active = p | length in [4,6] and p[0] == 'active' %}
+              {% set due = p[4] | int(0) if active and p | length == 6 else end %}
+              {% set since = p[5] | int(0) if active and p | length == 6 else start %}
+              {% set early = button and since < as_timestamp(states(button), 0) <= clock %}
+              {% set mins = (((due if active else start) - clock) / 60) | round(0, 'ceil') | int %}
+              {% if not enabled or not is_state(enabled, 'on') %}
+              <ha-alert alert-type="warning">Automation inaktiv · Keine automatische Rückkehr</ha-alert>
+              {% endif %}
+              {% if saved.startswith('pending|') %}
+              **Änderung unbestätigt** · Sollwert und Schreibfreigabe prüfen
+              {% elif active %}
+              **Urlaub aktiv** · {{ p[3] }} °C → {{ p[2] }} °C
+
+              {% if due <= since or (p | length == 4 and p[1] != 'trip-' ~ start) %}
+              Reisedaten prüfen
+              {% elif early or clock >= due %}
+              Rückkehr angefordert · Bestätigung ausstehend
+              {% else %}
+              Rückkehr · {{ due | timestamp_custom('%d.%m.%Y %H:%M') }}
+              {% endif %}
+
+              Änderungen am Plan gelten erst für die nächste Reise.
+              {% elif saved in ['unknown','unavailable'] %}
+              Status unvollständig
+              {% elif start <= 0 or end <= start %}
+              Keine Reise geplant
+              {% elif saved == 'done-trip-' ~ start or clock >= end %}
+              Reise beendet
+              {% elif target and not (12 <= states(target) | float(-1) <= 22) %}
+              Urlaubstemperatur prüfen
+              {% elif clock >= start %}
+              Abreise fällig · Absenkung noch nicht aktiv
+              {% else %}
+              **Reise geplant**
+              {% endif %}
+              {% if (active and not early and due > clock and due > since) or
+                    (not active and start > clock and end > start and (saved == '' or
+                    (saved.startswith('done-') and saved != 'done-trip-' ~ start))) %}
+
+              {{ 'Rückkehr in' if active else 'Abreise in' }} **{{ mins // 1440 }} d · {{ mins % 1440 // 60 }} h · {{ mins % 60 }} min**
+              {% endif %}{% endraw %}
+          - type: entities
+            title: Reise planen
+            show_header_toggle: false
+            entities:
+{% for helper,label in [('departure','Abreise'),('arrival','Rückkehr'),('away_helper','Urlaubstemperatur')] if bindings.get(helper) %}
+              - entity: {{ bindings[helper] }}
+                name: {{ label }}
+{% endfor %}
+{% if bindings.get('return_button') and bindings.get('holiday') %}
+          - type: button
+            name: Jetzt zurückkehren
+            icon: mdi:home-import-outline
+            icon_height: 30px
+            tap_action:
+              action: perform-action
+              perform_action: input_button.press
+              target:
+                entity_id: {{ bindings.return_button }}
+              confirmation:
+                text: "Aktiven Urlaub beenden und den vorherigen Sollwert wiederherstellen? Manuelle Änderungen bleiben erhalten."
+            hold_action:
+              action: none
+{% endif %}
 {% endif %}
           - type: entities
             show_header_toggle: false
@@ -303,7 +401,7 @@ views:
 {% for sensor in (['link','fault','vito_cycling'] if key=='alerts' else ['normal','status']) %}
               - {{ e[sensor] }}
 {% endfor %}
-{% if key=='holiday' %}
+{% if key=='holiday' and not (bindings.get('departure') and bindings.get('arrival') and bindings.get('snapshot')) %}
 {% for helper in ['departure','arrival','snapshot'] if bindings.get(helper) %}
               - entity: {{ bindings[helper] }}
                 type: simple-entity

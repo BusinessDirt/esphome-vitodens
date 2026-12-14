@@ -1,5 +1,5 @@
 {% set use_card = true -%}
-{# Optional: alerts, holiday, departure, arrival, snapshot. See README. #}
+{# Optional: alerts, holiday, departure, arrival, snapshot, away_helper, return_button. See README. #}
 {% set bindings = {} -%}
 {# Optional: Set the Optolink connection entity ID and overrides. #}
 {% set anchor = '' -%}
@@ -295,7 +295,105 @@ views:
             icon_height: 32px
             tap_action:
               action: url
-              url_path: https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FBusinessDirt%2Fesphome-vitodens%2Fblob%2Fv3.0.0%2Fhome-assistant%2F{{ key }}.yaml
+              url_path: https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FBusinessDirt%2Fesphome-vitodens%2Fblob%2Fv3.1.0%2Fhome-assistant%2F{{ key }}.yaml
+{% endif %}
+{% if key == 'alerts' %}
+          - type: markdown
+            title: Active alerts
+            content: |-
+              {% raw %}{% set link = states('{% endraw %}{{ e.link }}{% raw %}') %}
+              {% set fault = states('{% endraw %}{{ e.fault }}{% raw %}') %}
+              {% set cycling = states('{% endraw %}{{ e.vito_cycling }}{% raw %}') %}
+              {% if link != 'on' %}
+              <ha-alert alert-type="warning">Optolink offline · Values may be stale.</ha-alert>
+              {% endif %}
+              {% if fault == 'on' %}
+              <ha-alert alert-type="error">Burner fault · Check the fault code on the boiler.</ha-alert>
+              {% endif %}
+              {% if cycling == 'on' %}
+              <ha-alert alert-type="warning">Frequent cycling</ha-alert>
+              {% endif %}
+              {% if link == 'on' and fault == 'off' and cycling == 'off' %}
+              <ha-alert alert-type="success">No active alerts</ha-alert>
+              {% elif link == 'on' and (fault not in ['on','off'] or cycling not in ['on','off']) %}
+              Incomplete data
+              {% endif %}{% endraw %}
+{% elif bindings.get('departure') and bindings.get('arrival') and bindings.get('snapshot') %}
+          - type: markdown
+            title: Holiday status
+            content: |-
+              {% raw %}{% set start = as_timestamp(states('{% endraw %}{{ bindings.departure }}{% raw %}'), 0) | int %}
+              {% set end = as_timestamp(states('{% endraw %}{{ bindings.arrival }}{% raw %}'), 0) | int %}
+              {% set saved = states('{% endraw %}{{ bindings.snapshot }}{% raw %}') %}
+              {% set button = '{% endraw %}{{ bindings.get('return_button','') }}{% raw %}' %}
+              {% set target = '{% endraw %}{{ bindings.get('away_helper','') }}{% raw %}' %}
+              {% set enabled = '{% endraw %}{{ bindings.get('holiday','') }}{% raw %}' %}
+              {% set clock = as_timestamp(now()) %}
+              {% set p = saved.split('|') %}
+              {% set active = p | length in [4,6] and p[0] == 'active' %}
+              {% set due = p[4] | int(0) if active and p | length == 6 else end %}
+              {% set since = p[5] | int(0) if active and p | length == 6 else start %}
+              {% set early = button and since < as_timestamp(states(button), 0) <= clock %}
+              {% set mins = (((due if active else start) - clock) / 60) | round(0, 'ceil') | int %}
+              {% if not enabled or not is_state(enabled, 'on') %}
+              <ha-alert alert-type="warning">Automation inactive · Automatic return unavailable</ha-alert>
+              {% endif %}
+              {% if saved.startswith('pending|') %}
+              **Change unconfirmed** · Check the target and write lock
+              {% elif active %}
+              **Holiday active** · {{ p[3] }} °C → {{ p[2] }} °C
+
+              {% if due <= since or (p | length == 4 and p[1] != 'trip-' ~ start) %}
+              Check travel dates
+              {% elif early or clock >= due %}
+              Return requested · Awaiting confirmation
+              {% else %}
+              Return · {{ due | timestamp_custom('%d.%m.%Y %H:%M') }}
+              {% endif %}
+
+              Schedule changes apply to the next trip only.
+              {% elif saved in ['unknown','unavailable'] %}
+              Incomplete data
+              {% elif start <= 0 or end <= start %}
+              No trip planned
+              {% elif saved == 'done-trip-' ~ start or clock >= end %}
+              Trip finished
+              {% elif target and not (12 <= states(target) | float(-1) <= 22) %}
+              Check holiday target
+              {% elif clock >= start %}
+              Departure due · Setback not yet active
+              {% else %}
+              **Trip scheduled**
+              {% endif %}
+              {% if (active and not early and due > clock and due > since) or
+                    (not active and start > clock and end > start and (saved == '' or
+                    (saved.startswith('done-') and saved != 'done-trip-' ~ start))) %}
+
+              {{ 'Return in' if active else 'Departure in' }} **{{ mins // 1440 }} d · {{ mins % 1440 // 60 }} h · {{ mins % 60 }} min**
+              {% endif %}{% endraw %}
+          - type: entities
+            title: Plan a trip
+            show_header_toggle: false
+            entities:
+{% for helper,label in [('departure','Departure'),('arrival','Return'),('away_helper','Holiday target')] if bindings.get(helper) %}
+              - entity: {{ bindings[helper] }}
+                name: {{ label }}
+{% endfor %}
+{% if bindings.get('return_button') and bindings.get('holiday') %}
+          - type: button
+            name: Return now
+            icon: mdi:home-import-outline
+            icon_height: 30px
+            tap_action:
+              action: perform-action
+              perform_action: input_button.press
+              target:
+                entity_id: {{ bindings.return_button }}
+              confirmation:
+                text: "End the active trip and restore the previous target? Manual changes are preserved."
+            hold_action:
+              action: none
+{% endif %}
 {% endif %}
           - type: entities
             show_header_toggle: false
@@ -303,7 +401,7 @@ views:
 {% for sensor in (['link','fault','vito_cycling'] if key=='alerts' else ['normal','status']) %}
               - {{ e[sensor] }}
 {% endfor %}
-{% if key=='holiday' %}
+{% if key=='holiday' and not (bindings.get('departure') and bindings.get('arrival') and bindings.get('snapshot')) %}
 {% for helper in ['departure','arrival','snapshot'] if bindings.get(helper) %}
               - entity: {{ bindings[helper] }}
                 type: simple-entity

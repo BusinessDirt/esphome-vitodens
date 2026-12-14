@@ -32,7 +32,7 @@ For a node already configured with Wi-Fi, API, OTA, USB and board settings, merg
 
 ```yaml
 substitutions:
-  vitodens_version: v3.0.0
+  vitodens_version: v3.1.0
   vito_cycle_threshold: "6"
 
 packages:
@@ -51,9 +51,9 @@ external_components:
 
 ## Updating and rolling back
 
-**Already running v2.8.0?** Keep the firmware, entity IDs and Energy settings. This release changes the dashboard and automations only. Follow the [dashboard steps](#home-assistant-dashboard) below. Keep your existing dashboard until you have tested the new one. Do not duplicate an existing holiday automation.
+**Already running v2.8.0 or v3.0.0?** Keep the firmware, entity IDs and Energy settings. The v3.0.0 dashboard JavaScript and alerts blueprint can stay in place. Upgrade the [holiday automation](#holiday-setback) and regenerate the dashboard for the new controls. Follow the [dashboard steps](#home-assistant-dashboard) below. Keep your existing dashboard until you have tested the new one. Do not duplicate an existing holiday automation.
 
-Back up the node YAML and Home Assistant. For a v2.7.0 Git installation, change only `vitodens_version` to `v3.0.0`, then validate and select **Install → Wirelessly**. Before updating, record the entity IDs of the electricity and three gas counters. The new firmware omits the day suffix and removes previous-day readings. ESPHome may expose the renamed sensors as new entities. Verify the four energy mappings and any automations after reconnecting. Keep old statistics and avoid configuring old and new sources for the same consumption. Regenerate the dashboard using the matching template.
+Back up the node YAML and Home Assistant. For a v2.7.0 Git installation, change only `vitodens_version` to `v3.1.0`, then validate and select **Install → Wirelessly**. Before updating, record the entity IDs of the electricity and three gas counters. The new firmware omits the day suffix and removes previous-day readings. ESPHome may expose the renamed sensors as new entities. Verify the four energy mappings and any automations after reconnecting. Keep old statistics and avoid configuring old and new sources for the same consumption. Regenerate the dashboard using the matching template.
 
 To roll back, restore the previous package path and [release tag](https://github.com/BusinessDirt/esphome-vitodens/releases). A firmware rollback does not reverse settings already written to the boiler.
 
@@ -69,18 +69,18 @@ The six views cover live operation, consumption and statistics, heating trends, 
 
 ### Install the dashboard
 
-1. Save [esphome-vitodens.js](https://raw.githubusercontent.com/BusinessDirt/esphome-vitodens/v3.0.0/dist/esphome-vitodens.js) as `/config/www/esphome-vitodens.js`. If you just created `www`, restart Home Assistant. Alternatively, skip steps 1 and 2 and set `use_card = false` in the generator for a native overview.
+1. Save [esphome-vitodens.js](https://raw.githubusercontent.com/BusinessDirt/esphome-vitodens/v3.1.0/dist/esphome-vitodens.js) as `/config/www/esphome-vitodens.js`. If you just created `www`, restart Home Assistant. Alternatively, skip steps 1 and 2 and set `use_card = false` in the generator for a native overview.
 2. In your profile enable advanced mode. Under **Settings → Dashboards → ⋮ → Resources** add `/local/esphome-vitodens.js?v=3.0.0` as a **JavaScript module**. Refresh the browser. When upgrading, replace the file and update the resource query string. No HACS packages are required.
 3. Paste the raw [German](home-assistant/dashboard.jinja) or [English](home-assistant/dashboard-en.jinja) generator into **Developer tools → Template**. Match the firmware language. Copy the rendered YAML starting with `title: Vitodens`.
 4. Create an empty dashboard under **Settings → Dashboards**. Open **Edit dashboard → ⋮ → Raw configuration editor**, paste the result and save. Check the live link and compare the daily readings with the boiler. Monthly charts show recorded changes only.
 
 ### Connect automations
 
-In the Automations view use the import buttons, review the blueprint and create one automation per desired function. The [holiday setup](#holiday-setback) needs helpers and intentionally changes a target. For alerts select the Optolink connection, burner fault and frequent cycling binary sensors of the same installation. Choose German or English. [Import alerts directly](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FBusinessDirt%2Fesphome-vitodens%2Fblob%2Fv3.0.0%2Fhome-assistant%2Falerts.yaml) or use the [YAML](home-assistant/alerts.yaml).
+In the Automations view use the import buttons, review the blueprint and create one automation per desired function. The [holiday setup](#holiday-setback) needs helpers and intentionally changes a target. For alerts select the Optolink connection, burner fault and frequent cycling binary sensors of the same installation. Choose German or English. [Import alerts directly](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FBusinessDirt%2Fesphome-vitodens%2Fblob%2Fv3.1.0%2Fhome-assistant%2Falerts.yaml) or use the [YAML](home-assistant/alerts.yaml).
 
 Alerts create local persistent notifications after three minutes of lost communication or when a connected boiler reports a fault or frequent cycling. Recovery dismisses the relevant notice. Startup and reconnect reconcile local notices. Optional actions run on new alert events and can use `{{ message }}`. Leave them empty for local notifications only. These automations depend on Home Assistant being online.
 
-To show configured automation states in place of import buttons, replace the empty `bindings` line at the top of the generator, then regenerate the dashboard. Use your actual IDs and omit unused keys. The holiday helper rows display the current plan. Edit dates in Helpers before departure.
+To show configured automation states in place of import buttons, replace the empty `bindings` line at the top of the generator, then regenerate the dashboard. Use your actual IDs and omit unused keys. The complete holiday binding shows an editable trip planner with a live countdown. The alerts view shows current sensor states immediately, including when alerts are disabled. The three-minute delay applies to connection notifications only.
 
 ```jinja
 {% set bindings = {
@@ -88,7 +88,9 @@ To show configured automation states in place of import buttons, replace the emp
   'holiday': 'automation.vitodens_holiday',
   'departure': 'input_datetime.vitodens_departure',
   'arrival': 'input_datetime.vitodens_return',
-  'snapshot': 'input_text.vitodens_snapshot'
+  'snapshot': 'input_text.vitodens_snapshot',
+  'away_helper': 'input_number.vitodens_away_target',
+  'return_button': 'input_button.vitodens_return'
 } -%}
 ```
 
@@ -126,10 +128,27 @@ The only schedule addresses are the seven daily slots at eight-byte intervals be
 
 The [optional Home Assistant blueprint](home-assistant/holiday.yaml) temporarily lowers the normal HC1 room target. It leaves the native holiday register, hot water, reduced target and weekly schedules unchanged. Home Assistant must be available to restore the previous setting.
 
-1. Create two date-and-time helpers for departure and return and a dedicated text helper (at least 64 characters, no initial value). Leave the text helper empty. Do not edit the helpers during an active trip.
-2. [Import the blueprint](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FBusinessDirt%2Fesphome-vitodens%2Fblob%2Fv3.0.0%2Fhome-assistant%2Fholiday.yaml). Create one automation for the boiler and select the three helpers, the climate entity, the write switch and the away target.
-3. Enabling this automation authorizes it to open the shared write lock briefly at both transitions. Test a short trip while home. It runs only in heating mode with the lock initially off. It preserves a manually changed target on return.
-4. If the helper starts with `pending|`, check the physical target and lock. An interrupted or unconfirmed operation requires manual review. Restore the desired target and clear the helper after the trip. Disabling the automation during a trip prevents automatic restoration.
+### Installation and v3.0 migration
+
+1. Upgrade between trips. Keep your existing departure and return helpers (both date and time) and a dedicated text helper (at least 64 characters, no initial value). For a new installation create them, leave the text empty and set both dates equal until ready. Check that the schedule cannot start while you configure it.
+2. For the new controls add the [optional helper package](home-assistant/holiday-helpers.yaml). If using `homeassistant.packages: !include_dir_named packages`, save it under `/config/packages/vitodens_holiday.yaml`. Alternatively add the two helper definitions under their respective top-level keys in configuration.yaml. Avoid duplicate keys. Check configuration and restart Home Assistant. Set the number helper to the desired whole °C **before connecting it**. A new helper may start at its minimum of 12 °C. The button must be dedicated to this boiler.
+3. [Import the blueprint](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FBusinessDirt%2Fesphome-vitodens%2Fblob%2Fv3.1.0%2Fhome-assistant%2Fholiday.yaml) or update the existing holiday blueprint **at the same path**. Back up the original first. Keep only one automation per boiler. Choose the three original helpers, the climate entity, the write switch and the fixed target. The optional helper overrides the fixed value. If configured but unavailable or invalid, it blocks new departures. Existing trips can still return.
+4. In an existing YAML automation keep the ID, path and original inputs. Add the two lines below under `use_blueprint.input`. Reload automations after updating both the file and inputs. For UI automations select the corresponding helpers in the blueprint editor.
+
+```yaml
+        away_helper: input_number.vitodens_away_target
+        return_button: input_button.vitodens_return
+```
+
+5. Add those same two IDs to the dashboard [bindings](#connect-automations), keeping your actual automation and helper IDs. Regenerate the dashboard. Without these optional inputs the existing fixed temperature and scheduled return still work. Dashboard bindings alone do not configure the automation.
+
+### Operating the planner
+
+- Set a new future departure first, choose a lower temperature and set the return last. Check the countdown in the Automations view. A valid time range is the schedule. There is no separate activation step when the automation is enabled.
+- Every minute the automation checks for a transition. It requires heating mode and a closed write switch. It opens shared write access briefly at each transition. It only lowers the normal target. Confirm the change at the controller.
+- New trips store the previous target, actual setback target and planned return at departure. Leave the schedule alone during the trip. Use **Return now** and confirm to request an early return on the next eligible minute. A press before departure does not cancel a future trip. Change the departure for each new trip.
+- A manual target change is preserved on return. Leave Home Assistant and the automation running for the whole trip. If the helper starts with `pending|`, check the physical target and lock. An interrupted or unconfirmed operation requires manual review. Restore the desired target and clear the helper after the trip.
+- Test a short trip while home. Check the countdown, lower target, early return, original target and closed write switch. Then repeat with a different departure and allow the scheduled return. Do not rely on this automation for frost protection.
 
 ## Energy and operating statistics
 

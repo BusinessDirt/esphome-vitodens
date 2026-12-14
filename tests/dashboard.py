@@ -1,4 +1,5 @@
 """Render with synthetic HA states built from the actual ESPHome package."""
+from datetime import datetime
 from types import SimpleNamespace
 import re
 import sys
@@ -97,3 +98,33 @@ assert 'custom:' not in native and 'blueprint_import' not in native
 assert 'automation.a' in native and 'automation.b' in native and 'input_datetime.back' in native
 assert set(re.findall(r'\w+\.custom_\d+', native)) == set(names)
 assert yaml.safe_load(native)['views'][0]['type'] == 'sections'
+
+# HA renders the markdown a second time, after the dashboard has been saved.
+source = source.replace("'arrival':'input_datetime.back'", """'arrival':'input_datetime.back',
+    'departure':'input_datetime.start', 'snapshot':'input_text.trip',
+    'away_helper':'input_number.temp', 'return_button':'input_button.back'""")
+dash = yaml.safe_load(render())
+alerts, trip = dash['views'][-1]['sections']
+status = next(c['content'] for c in trip['cards'] if c.get('type')=='markdown' and 'title' in c)
+alert = next(c['content'] for c in alerts['cards'] if c.get('type')=='markdown' and 'title' in c)
+env.filters['timestamp_custom'] = lambda ts, fmt: datetime.fromtimestamp(ts).strftime(fmt)
+data = {'input_datetime.start':1000, 'input_datetime.back':2000, 'input_text.trip':'',
+        'input_number.temp': '16', 'input_button.back':0, 'automation.b':'on'}
+def live(tpl):
+    return env.from_string(tpl).render(states=lambda k: data.get(k,'off'), now=lambda:400,
+        as_timestamp=lambda v,d=None:v,is_state=lambda k,v:data.get(k)==v)
+assert label('Abreise in') in live(status) and '10 min' in live(status)
+data['input_text.trip']='active|trip-100|19|16|2200|110'
+assert label('Rückkehr in') in live(status) and '30 min' in live(status)
+data['input_button.back']=390
+assert label('Rückkehr angefordert · Bestätigung ausstehend') in live(status)
+data['input_text.trip']='pending|trip-100|19|16'
+assert label('Änderung unbestätigt') in live(status)
+assert 'warning' in live(alert)
+data[link]='on'
+assert 'success' in live(alert)
+data[card['entities']['fault']]='on'
+assert 'alert-type="error"' in live(alert) and 'success' not in live(alert)
+action = next(c['tap_action'] for c in trip['cards'] if c['type']=='button')
+assert action['perform_action']=='input_button.press' and action['confirmation']['text']
+assert action['target']['entity_id']=='input_button.back'

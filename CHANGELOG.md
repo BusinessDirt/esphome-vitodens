@@ -1,5 +1,11 @@
 # Changelog
 
+## v3.1.0
+
+- Plan a trip from the German or English dashboard, see a live countdown and review active alerts. The existing JavaScript resource and ESPHome firmware are unchanged.
+- Add an optional whole-degree target helper and a dedicated early return button. Freeze the original return time and targets for new trips. Preserve manual overrides and ignore earlier button presses.
+- Existing fixed-target automations and four-field snapshots remain supported. Follow the [migration instructions](README.md#holiday-setback) between trips. Update the holiday blueprint before adding the optional inputs. Check the initial number helper value.
+
 ## v3.0.0
 
 - Add a responsive local Vitodens overview with daily gas and electricity, live temperatures, connection state and a 24-hour history. A built-in alternative is available with `use_card = false`.
