@@ -1,0 +1,13 @@
+.esphome/
+secrets.yaml
+secrets.yml
+.env
+.env.*
+*.bin
+*.elf
+*.log
+*.zip
+.DS_Store
+__pycache__/
+*.pyc
+/local/
