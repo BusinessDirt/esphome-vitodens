@@ -2,6 +2,8 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 python tests/holiday.py
+python tests/alerts.py
+node --check dist/esphome-vitodens.js
 python tools/translate.py
 git diff --exit-code -- packages/vitodens-en.yaml home-assistant/dashboard-en.jinja
 python tests/dashboard.py

@@ -66,7 +66,7 @@ def render(anchor='', overrides=None, duplicate=False):
 
 result = render()
 views = yaml.safe_load(result)['views']
-assert len(views) == 3
+assert len(views) == 6
 assert set(re.findall(r'\w+\.custom_\d+', result)) == set(names)
 assert 'views:' not in render(duplicate=True)
 assert render(link, duplicate=True) == result
@@ -79,3 +79,21 @@ assert render(overrides={'outside': outside}) == result
 assert 'views:' not in render(overrides={'outside': 'sensor.other'})
 assert 'views:' not in render(overrides={'outside': link})
 print('Dashboard OK')
+names[outside] = 'Test ' + label('Außentemperatur')
+card = views[0]['cards'][0]
+assert card['type'] == 'custom:vitodens-overview'
+assert card['language'] == ('en' if suffix else 'de')
+assert card['entities']['outside'] == outside
+assert result.count('blueprint_import') == 2
+assert all(v['type'] == 'sections' for v in views[1:])
+gates = [c for section in views[3]['sections'] for c in section['cards'] if c['type']=='conditional']
+assert len(gates) == 2
+assert all(len(c['conditions']) == 2 and c['conditions'][0]['entity'] == link for c in gates)
+assert gates[0]['card']['tap_action']['confirmation']['text']
+source = source.replace('use_card = true','use_card = false').replace('bindings = {}',
+    "bindings = {'alerts':'automation.a', 'holiday':'automation.b', 'arrival':'input_datetime.back'}")
+native = render()
+assert 'custom:' not in native and 'blueprint_import' not in native
+assert 'automation.a' in native and 'automation.b' in native and 'input_datetime.back' in native
+assert set(re.findall(r'\w+\.custom_\d+', native)) == set(names)
+assert yaml.safe_load(native)['views'][0]['type'] == 'sections'

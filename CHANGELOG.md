@@ -1,5 +1,12 @@
 # Changelog
 
+## v3.0.0
+
+- Add a responsive local Vitodens overview with daily gas and electricity, live temperatures, connection state and a 24-hour history. A built-in alternative is available with `use_card = false`.
+- Generate six views in German and English. Include weekly changes, monthly statistics, diagnostics and protected controls.
+- Add a read-only alert blueprint with optional notification actions and link both blueprints from the dashboard. Existing holiday automations can be linked without re-importing.
+- Follow the [dashboard instructions](README.md#home-assistant-dashboard). The firmware is unchanged from v2.8.0. No OTA update or Energy source migration is required for v2.8.0 users.
+
 ## v2.8.0
 
 - Remove previous-day electricity and gas requests, the previous-day electricity sensor and its button.

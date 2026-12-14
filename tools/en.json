@@ -127,5 +127,16 @@
   "Gasdiagnose starten": "Run gas diagnostic",
   "Tagesstarts": "Daily starts",
   "Tageslaufzeit": "Daily runtime",
-  "Tageswärme (geschätzt)": "Daily heat (estimated)"
+  "Tageswärme (geschätzt)": "Daily heat (estimated)",
+  "language: de": "language: en",
+  "Monat": "Month",
+  "Verbrauch": "Consumption",
+  "Zeitprogramme": "Schedules",
+  "Diagnose": "Diagnostics",
+  "Automationen": "Automations",
+  "Meldungen": "Alerts",
+  "Ferien": "Holiday",
+  "Blueprint importieren": "Import blueprint",
+  "Optolink, Brennerstörung und häufiges Takten überwachen.": "Monitor Optolink, burner faults and frequent cycling.",
+  "Senkt den normalen Sollwert während der Reise. Die Automation öffnet beim Start und bei der Rückkehr die gemeinsame Schreibfreigabe.": "Lowers the normal target while away. The automation opens shared write access at departure and return."
 }
