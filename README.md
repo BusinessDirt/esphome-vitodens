@@ -17,7 +17,7 @@ Back up the working device YAML and any local components. Keep the existing devi
 
 ```yaml
 substitutions:
-  vitodens_version: v2.2.0
+  vitodens_version: v2.3.0
 
 packages:
   vitodens:
@@ -38,12 +38,31 @@ For a new device see [the complete example](examples/esp32-s3.yaml). Keep `wifi_
 
 Validate the configuration and install it from ESPHome Device Builder. For an existing node choose **Install → Wirelessly**. Check **Optolink Verbindung**, **Anlagenschema** and **Heizkreise**. The reader checks the controller ID and waits for two matching schema responses before polling HK1. Keep the local backup until the update has been verified.
 
+## Upgrade to v2.3.0
+
+Back up Home Assistant and the working YAML first. Change only `vitodens_version` to `v2.3.0` in the existing Git setup, validate and install wirelessly. Check the ESPHome integration after reconnecting. The parent keeps the link, system diagnostics, outdoor temperature, gas test and write lock. Four logical children group the other entities.
+
+| Child | Contents |
+| --- | --- |
+| Vitodens Heizkreis 1 | HK1 settings, operating mode, climate and controls |
+| Vitodens Warmwasser | Tank, target, pumps and water heater |
+| Vitodens Kessel und Hydraulik | Boiler, calculated return, pump, flow and heat estimates |
+| Vitodens Brenner | Burner state, modulation, flue temperature, counters and faults |
+
+Moving an entity can change its ID or statistics history. Check automations, scripts and dashboards before using controls. Avoid targeting the entire parent in actions because Home Assistant may include children. Target individual entities. Keep old statistics until you verify continuity.
+
+## Heat and gas
+
+Water-side output in kW is estimated as 0.001163 × L/h × positive temperature difference in K. Boiler temperature approximates supply temperature and return temperature is calculated. This includes heat transferred during tank charging where measured by the same circuit. The kWh estimate integrates consecutive readings by the trapezoidal rule. Missing samples, disconnects and intervals over 35 seconds break integration. The counter restarts at zero on boot. Home Assistant tracks increases with `total_increasing`. Neither value measures gas or electrical consumption.
+
+To check the [community-reported HO2B registers](https://community.viessmann.de/t5/Gas/Vitodens-300-W-und-Vitocell-300-W/m-p/272600), open ESPHome logs once HK1 is confirmed. Leave write access off. Press **Gasdiagnose Vortag** once on the parent. It requests four bytes each from 0x9004 (heating) and 0x9138 (hot water) using P300 reads. An unsupported request may briefly interrupt polling. There is no automatic retry of this diagnostic. Compare the two `[gas]` log entries with yesterday's figures and units on the boiler. Availability, encoding and scale are unverified. These daily readings are not cumulative meters. For whole-home gas use a measured gas total where available.
+
 ## Home Assistant dashboard
 
-The optional [dashboard template](home-assistant/dashboard.jinja) uses built-in cards. It works with v2.1.0 and v2.2.0 without a firmware update. It generates a static dashboard using the entity IDs on your installation.
+The optional [dashboard template](home-assistant/dashboard.jinja) uses built-in cards. Use the template matching the installed firmware. For v2.1.0 or v2.2.0 use the [older template](https://github.com/BusinessDirt/esphome-vitodens/blob/v2.2.0/home-assistant/dashboard.jinja). It generates a static dashboard using the entity IDs on your installation.
 
 1. With the ESPHome device connected, paste the entire template into **Developer tools → Template** in Home Assistant. Copy the rendered result starting with `title: Vitodens`.
-2. If detection fails, set `anchor` to the entity ID of **Optolink Verbindung**. For renamed entities use the reported keys in `overrides`. The template checks each ID against the device and domain. Enable any missing entities first.
+2. If detection fails, set `anchor` to the entity ID of **Optolink Verbindung**. For renamed entities use the reported keys in `overrides`. The template checks each ID against the ESPHome config entry and domain. Enable any missing entities first.
 3. Create a new empty dashboard under **Settings → Dashboards**. Open it, choose **Edit dashboard → ⋮ → Raw configuration editor** and replace the empty configuration with the rendered YAML. Save. Repeat generation if entity IDs change. Keep a backup of any local edits.
 4. Check the readings under **Übersicht**. **Statistik** uses Recorder statistics for the two cumulative counters. The first day may be partial, and updates can lag. **Steuerung** shows the settings only while connected and unlocked. Visibility is no access control. The dashboard does not enable writes automatically.
 
@@ -79,7 +98,7 @@ python -m pip install -r requirements.txt
 bash tests/check.sh
 ```
 
-The check renders the dashboard with simulated device data, runs both host tests, creates a temporary local Git fixture, validates both Git imports and compiles the ESP32-S3 firmware with temporary credentials. ESP-IDF downloads may be required. No compiled images or secrets are published.
+The check renders the dashboard with simulated device data, runs the host tests, creates a temporary local Git fixture, validates both Git imports and compiles the ESP32-S3 firmware with temporary credentials. ESP-IDF downloads may be required. No compiled images or secrets are published.
 
 For a new release update VERSION, the version in the example and README, and CHANGELOG.md together. The release job runs after successful checks on main and skips existing releases. Review write changes against actual hardware before deploying.
 

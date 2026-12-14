@@ -4,6 +4,43 @@
 #include <cstdio>
 
 namespace vitodens {
+// Estimate water-side heat only. Never count a disconnected interval.
+struct HeatEstimate {
+  float kw = NAN;
+  double kwh = 0;
+  bool reset() {
+    bool had_sample = std::isfinite(kw);
+    kw = NAN;
+    mask = 0;
+    return had_sample;
+  }
+  bool stale(uint32_t now) const {
+    return (std::isfinite(kw) && now - last > 35000u) ||
+           (mask && now - first > 25000u);
+  }
+  bool sample(unsigned index, float value, uint32_t now) {
+    if (stale(now)) reset();
+    if (!mask) first = now;
+    switch (index) {
+      case 2: boiler = value; mask |= 1; break;
+      case 5: return_temp = value; mask |= 2; break;
+      case 21: flow = value; mask |= 4; break;
+      default: return false;
+    }
+    if (mask != 7) return false;
+    mask = 0;
+    const float next = 0.001163f * flow * std::fmax(0.f, boiler - return_temp);
+    if (std::isfinite(kw)) kwh += (kw + next) * 0.5 * (now - last) / 3600000.0;
+    last = now;
+    kw = next;
+    return true;
+  }
+ private:
+  uint32_t first = 0, last = 0;
+  unsigned mask = 0;
+  float boiler = 0, return_temp = 0, flow = 0;
+};
+
 struct Point {
   uint16_t address;
   uint8_t bytes;
@@ -34,10 +71,14 @@ inline constexpr Point points[] = {{0x00F8, 2, 1, 0, 0},  // Kennung, Big Endian
                                    {0x0884, 1, 1, 0, 1},
                                    {0x5738, 1, 1, 0, 255},
                                    {0x7700, 1, 1, 0, 255},
-                                   {0x7700, 2, 1, 0, 65535}};
+                                   {0x7700, 2, 1, 0, 65535},
+                                   // Experimental HO2B yesterday values, only on manual request.
+                                   {0x9004, 4, 1, 0, 4294967296.f},
+                                   {0x9138, 4, 1, 0, 4294967296.f}};
 inline constexpr unsigned count = sizeof(points) / sizeof(Point);
 
-inline constexpr unsigned schema = count - 2;
+inline constexpr unsigned gas_start = count - 2;
+inline constexpr unsigned schema = gas_start - 2;
 inline constexpr const char* layout(unsigned code) {
   switch (code) {
     case 1:
@@ -155,6 +196,8 @@ class Reader {
   uint32_t since = 0, delay_ms = 4000;
   unsigned index = 0, used = 0;
   Schedule schedule;
+  unsigned gas_next = 0;
+  uint32_t gas_raw = 0;
   enum class Job { none, queued, pre, send, sent, verify, check };
   Job job = Job::none;
   unsigned target = 0;
@@ -208,7 +251,14 @@ class Reader {
     job = Job::none;
     note("Schreibzugriff gesperrt");
   }
+  uint32_t gas_value() const { return gas_raw; }
+  bool probe_gas(uint32_t now) {
+    if (!ready(now) || armed || job != Job::none || gas_next) return false;
+    gas_next = gas_start;
+    return true;
+  }
   bool enable(uint32_t now) {
+    if (gas_next) return false;
     if (!ready(now) || job != Job::none) {
       note("Freigabe abgelehnt: Verbindung, Schema oder Auftrag prüfen");
       return false;
@@ -245,6 +295,7 @@ class Reader {
     if (job != Job::none && !in_flight() && uint32_t(now - ordered) > 4000)
       stop_job("Auftrag abgelaufen");
     auto lost = [&](const char* why) {
+      gas_next = 0;
       connected = false;
       schedule.disconnect();
       if (in_flight())
@@ -252,7 +303,7 @@ class Reader {
       else if (armed || job != Job::none)
         stop_job("Verbindung unterbrochen. Gesperrt");
       if (phase == Phase::receive && index != 0) {
-        schedule.finish(index, now, false);
+        if (index < gas_start) schedule.finish(index, now, false);
         report(index, NAN, why);
       }
       report(0, NAN, why);
@@ -322,12 +373,15 @@ class Reader {
           if (index == 16 && raw >= 128) val -= 256.f;
           val *= p.scale;
           last_good = now;
-          schedule.finish(index, now, val >= p.low && val <= p.high, raw & 255u);
+          if (index >= gas_start) {
+            gas_raw = raw;
+            gas_next = index + 1 < count ? index + 1 : 0;
+          } else schedule.finish(index, now, val >= p.low && val <= p.high, raw & 255u);
           if (val < p.low || val > p.high)
             report(index, NAN, "Wert außerhalb des Bereichs");
           else
             report(index, val, "OK");
-          if (index >= schema && !schedule.hk1() && armed) lock();
+          if (index >= schema && index < gas_start && !schedule.hk1() && armed) lock();
           if (job == Job::pre) {
             uint8_t old = 0;
             if (index != target || !encode(index, val, old))
@@ -372,8 +426,12 @@ class Reader {
         } else if (job == Job::verify) {
           index = target;
           job = Job::check;
-        } else
+        } else if (gas_next && ready(now)) {
+          index = gas_next;
+        } else {
+          gas_next = 0;
           index = schedule.select(now);
+        }
         if (!index) {
           index = schema;
           return;

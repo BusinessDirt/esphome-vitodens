@@ -1,5 +1,12 @@
 # Changelog
 
+## v2.3.0
+
+- Organize the existing entities under four ESPHome child devices. Check entity IDs and parent-wide actions after updating.
+- Add estimated water-side power and energy since boot. Regenerate the dashboard for the new device layout.
+- Add an optional one-shot read of yesterday’s candidate HO2B gas registers. Raw values go only to logs pending comparison with the boiler.
+- Keep the existing write allowlist unchanged. See README for the upgrade and diagnostic procedure.
+
 ## v2.2.0
 
 - Add a native Home Assistant dashboard with device-specific entity resolution, status alerts, 24-hour histories, daily burner statistics and controls.

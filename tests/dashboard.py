@@ -14,10 +14,20 @@ for group, items in package.items():
     if not isinstance(items, list):
         continue
     for item in items:
-        if 'name' in item:
+        if 'name' in item and group != 'button':
             domain = 'sensor' if group == 'text_sensor' else group
             names[f'{domain}.custom_{len(names)}'] = 'Test ' + item['name']
-assert len(names) == 37
+assert len(names) == 39
+devices = {item['id'] for item in package['esphome']['devices'] if item['relation'] == 'child'}
+assert len(devices) == 4
+groups = {item['name']: item.get('device_id') for items in package.values()
+          if isinstance(items, list) for item in items if 'name' in item}
+assert set(groups.values()) == devices | {None}
+assert all(groups[n] == 'vito_hk1' for n in groups if n.startswith('HK1'))
+assert groups['Optolink Verbindung'] is None
+assert groups['Warmwasserspeicher Steuerung'] == 'vito_dhw_device'
+assert groups['Wärmeleistung geschätzt'] == 'vito_boiler'
+assert groups['Brennerstarts'] == 'vito_burner'
 link = next(k for k, v in names.items() if v.endswith('Optolink Verbindung'))
 outside = next(k for k, v in names.items() if v.endswith('Außentemperatur'))
 
@@ -29,9 +39,9 @@ def render(anchor='', overrides=None, duplicate=False):
         'overrides = {}', f'overrides = {overrides or {}!r}')
     return env.from_string(template).render(
         states=SimpleNamespace(binary_sensor=states),
-        device_id=lambda eid: 'test' if eid in names else None,
-        device_entities=lambda device: list(names),
-        state_attr=lambda eid, attr: names.get(eid)).strip()
+        config_entry_id=lambda eid: 'test' if eid in names else 'other',
+        integration_entities=lambda domain: list(names) + ["sensor.other"],
+        state_attr=lambda eid, attr: names.get(eid, 'Other Außentemperatur')).strip()
 
 result = render()
 views = yaml.safe_load(result)['views']

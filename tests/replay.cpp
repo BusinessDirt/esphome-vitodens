@@ -98,6 +98,22 @@ int main() {
   }
   assert(results[16] == -3 && results[21] == 715 && results[23] == 225);
   assert(std::abs(results[1] + 12.3) < 0.001 && results[11] == 1000.f);
+  assert(f.tx.size() != 8);
+  assert(reader.probe_gas(t));
+  assert(!reader.probe_gas(t) && !reader.enable(t));
+  for (unsigned i = gas_start; i < count; ++i) {
+    step(250);
+    assert(f.tx.size() == 8 && f.tx[3] == 1 && f.tx[6] == 4);
+    assert(f.tx[4] * 256 + f.tx[5] == points[i].address);
+    Bytes r{65, 9, 1, 1, f.tx[4], f.tx[5], 4, 1, 2, 3, 4};
+    uint8_t sum = 0;
+    for (unsigned j = 1; j < r.size(); j++) sum += r[j];
+    r.push_back(sum);
+    step(20, r);
+    assert(f.tx == Bytes{6} && reader.gas_value() == 0x04030201);
+  }
+  assert(reader.enable(t) && !reader.probe_gas(t));
+  reader.lock();
   for (int j = 0; j < 3; j++) {
     for (int k = 0; k < 700 && f.tx.size() != 8; k++) step(10);
     assert(f.tx.size() == 8);

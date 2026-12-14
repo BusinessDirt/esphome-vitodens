@@ -24,6 +24,8 @@
   'slope': 'sensor.HK1 Heizkennlinie Neigung',
   'level': 'sensor.HK1 Heizkennlinie Niveau',
   'target': 'sensor.Kessel-Solltemperatur',
+  'kw': 'sensor.Wärmeleistung geschätzt',
+  'kwh': 'sensor.Wärmemenge seit Neustart geschätzt',
   'flow': 'sensor.Volumenstrom',
   'circuits': 'sensor.Heizkreise',
   'scheme': 'sensor.Anlagenschema',
@@ -41,12 +43,16 @@
   'set_level': 'number.HK1 Niveau einstellen'
 } -%}
 {% set candidates = [anchor] if anchor else states.binary_sensor | selectattr('name', 'search', 'Optolink Verbindung$') | map(attribute='entity_id') | list -%}
-{% set dev = device_id(candidates[0]) if candidates | length == 1 else none -%}
+{% set dev = config_entry_id(candidates[0]) if candidates | length == 1 else none -%}
 {% if not dev -%}
 Bitte oben bei anchor die Entity-ID von „Optolink Verbindung“ eintragen.
 Gefunden: {{ candidates | join(', ') or 'kein passendes Gerät' }}
 {% else -%}
-{% set ids = device_entities(dev) | list -%}
+{% set pool = namespace(ids=[]) -%}
+{% for eid in integration_entities('esphome') if config_entry_id(eid) == dev -%}
+{% set pool.ids = pool.ids + [eid] -%}
+{% endfor -%}
+{% set ids = pool.ids -%}
 {% set ns = namespace(found={}, errors=[]) -%}
 {% for key, spec in wanted.items() -%}
 {% set domain, label = spec.split('.', 1) -%}
@@ -129,6 +135,7 @@ views:
           - {{ e.return_temp }}
           - {{ e.exhaust }}
           - {{ e.flow }}
+          - {{ e.kw }}
           - {{ e.pump }}
       - type: history-graph
         title: Heizbetrieb · 24 Stunden
@@ -182,6 +189,22 @@ views:
         entities:
           - {{ e[key] }}
 {% endfor %}
+      - type: vertical-stack
+        cards:
+          - type: statistic
+            name: Wärme heute (geschätzt)
+            entity: {{ e.kwh }}
+            stat_type: change
+            period:
+              calendar:
+                period: day
+          - type: history-graph
+            title: Wärmeleistung · 24 Stunden
+            hours_to_show: 24
+            entities:
+              - {{ e.kw }}
+          - type: markdown
+            content: "Schätzung aus Kesseltemperatur, berechnetem Rücklauf und Volumenstrom. Messlücken werden ausgelassen. Kein Gaszähler."
       - type: history-graph
         title: Brenner und Pumpe · 24 Stunden
         hours_to_show: 24

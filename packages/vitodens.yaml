@@ -1,3 +1,18 @@
+esphome:
+  devices:
+    - id: vito_hk1
+      name: "Vitodens Heizkreis 1"
+      relation: child
+    - id: vito_dhw_device
+      name: "Vitodens Warmwasser"
+      relation: child
+    - id: vito_boiler
+      name: "Vitodens Kessel und Hydraulik"
+      relation: child
+    - id: vito_burner
+      name: "Vitodens Brenner"
+      relation: child
+
 vitodens:
 
 usb_host:
@@ -23,21 +38,27 @@ binary_sensor:
   - platform: template
     name: "Brenner aktiv (aus Modulation)"
     id: vito_burn
+    device_id: vito_burner
   - platform: template
     name: "Speicherladepumpe"
     id: vito_charge
+    device_id: vito_dhw_device
   - platform: template
     name: "Zirkulationspumpe"
     id: vito_circ
+    device_id: vito_dhw_device
   - platform: template
     name: "HK1 Sparbetrieb"
     id: vito_eco
+    device_id: vito_hk1
   - platform: template
     name: "HK1 Partybetrieb"
     id: vito_party
+    device_id: vito_hk1
   - platform: template
     name: "Brennerstörung"
     id: vito_fault
+    device_id: vito_burner
     device_class: problem
 
 sensor:
@@ -54,6 +75,7 @@ sensor:
   - platform: template
     name: "Kesseltemperatur"
     id: vito_s2
+    device_id: vito_boiler
     update_interval: never
     unit_of_measurement: "°C"
     accuracy_decimals: 1
@@ -64,6 +86,7 @@ sensor:
   - platform: template
     name: "Warmwasserspeicher"
     id: vito_s3
+    device_id: vito_dhw_device
     update_interval: never
     unit_of_measurement: "°C"
     accuracy_decimals: 1
@@ -74,6 +97,7 @@ sensor:
   - platform: template
     name: "Abgastemperatur"
     id: vito_s4
+    device_id: vito_burner
     update_interval: never
     unit_of_measurement: "°C"
     accuracy_decimals: 1
@@ -84,6 +108,7 @@ sensor:
   - platform: template
     name: "Rücklauf berechnet"
     id: vito_s5
+    device_id: vito_boiler
     update_interval: never
     unit_of_measurement: "°C"
     accuracy_decimals: 1
@@ -94,6 +119,7 @@ sensor:
   - platform: template
     name: "Brennermodulation"
     id: vito_s6
+    device_id: vito_burner
     update_interval: never
     unit_of_measurement: "%"
     accuracy_decimals: 0
@@ -103,6 +129,7 @@ sensor:
   - platform: template
     name: "Pumpenleistung"
     id: vito_s7
+    device_id: vito_boiler
     update_interval: never
     unit_of_measurement: "%"
     accuracy_decimals: 0
@@ -112,6 +139,7 @@ sensor:
   - platform: template
     name: "Brennerstarts"
     id: vito_s10
+    device_id: vito_burner
     update_interval: never
     unit_of_measurement: "Starts"
     accuracy_decimals: 0
@@ -121,6 +149,7 @@ sensor:
   - platform: template
     name: "Brennerbetriebsstunden"
     id: vito_s11
+    device_id: vito_burner
     update_interval: never
     unit_of_measurement: "h"
     accuracy_decimals: 1
@@ -131,6 +160,7 @@ sensor:
   - platform: template
     name: "Warmwasser Solltemperatur"
     id: vito_s12
+    device_id: vito_dhw_device
     update_interval: never
     unit_of_measurement: "°C"
     accuracy_decimals: 0
@@ -141,6 +171,7 @@ sensor:
   - platform: template
     name: "HK1 Raum-Solltemperatur"
     id: vito_s13
+    device_id: vito_hk1
     update_interval: never
     accuracy_decimals: 0
     state_class: measurement
@@ -151,6 +182,7 @@ sensor:
   - platform: template
     name: "HK1 Reduzierte Raumtemperatur"
     id: vito_s14
+    device_id: vito_hk1
     update_interval: never
     accuracy_decimals: 0
     state_class: measurement
@@ -161,6 +193,7 @@ sensor:
   - platform: template
     name: "HK1 Heizkennlinie Neigung"
     id: vito_s15
+    device_id: vito_hk1
     update_interval: never
     accuracy_decimals: 1
     state_class: measurement
@@ -169,6 +202,7 @@ sensor:
   - platform: template
     name: "HK1 Heizkennlinie Niveau"
     id: vito_s16
+    device_id: vito_hk1
     update_interval: never
     accuracy_decimals: 0
     state_class: measurement
@@ -178,6 +212,7 @@ sensor:
   - platform: template
     name: "Kessel-Solltemperatur"
     id: vito_s20
+    device_id: vito_boiler
     update_interval: never
     accuracy_decimals: 1
     state_class: measurement
@@ -188,6 +223,7 @@ sensor:
   - platform: template
     name: "Volumenstrom"
     id: vito_s21
+    device_id: vito_boiler
     update_interval: never
     accuracy_decimals: 0
     state_class: measurement
@@ -195,6 +231,25 @@ sensor:
     device_class: volume_flow_rate
     filters:
       - timeout: 120s
+
+  - platform: template
+    name: "Wärmeleistung geschätzt"
+    id: vito_kw
+    device_id: vito_boiler
+    update_interval: never
+    unit_of_measurement: "kW"
+    device_class: power
+    state_class: measurement
+    accuracy_decimals: 2
+  - platform: template
+    name: "Wärmemenge seit Neustart geschätzt"
+    id: vito_kwh
+    device_id: vito_boiler
+    update_interval: never
+    unit_of_measurement: "kWh"
+    device_class: energy
+    state_class: total_increasing
+    accuracy_decimals: 3
 
 text_sensor:
   - platform: template
@@ -210,10 +265,12 @@ text_sensor:
   - platform: template
     name: "HK1 Betriebsart"
     id: vito_mode
+    device_id: vito_hk1
     update_interval: never
   - platform: template
     name: "Fehlerstatus Brennersteuergerät"
     id: vito_code
+    device_id: vito_burner
     entity_category: diagnostic
     update_interval: never
 
@@ -227,11 +284,13 @@ water_heater:
   - platform: vito_dhw
     name: "Warmwasserspeicher Steuerung"
     id: vito_tank
+    device_id: vito_dhw_device
 
 climate:
   - platform: template
     name: "Heizung Haus"
     id: vito_heat
+    device_id: vito_hk1
     supported_modes: ["OFF", HEAT]
     supports_current_temperature: false
     restore_mode: NO_RESTORE
@@ -253,6 +312,7 @@ select:
   - platform: template
     name: "HK1 Betriebsart wählen"
     id: vito_program
+    device_id: vito_hk1
     options:
       - "Abschaltbetrieb"
       - "Nur Warmwasser"
@@ -286,6 +346,7 @@ switch:
   - platform: template
     name: "HK1 Sparbetrieb schalten"
     id: vito_ctrl18
+    device_id: vito_hk1
     restore_mode: DISABLED
     optimistic: false
     turn_on_action:
@@ -295,6 +356,7 @@ switch:
   - platform: template
     name: "HK1 Partybetrieb schalten"
     id: vito_ctrl19
+    device_id: vito_hk1
     restore_mode: DISABLED
     optimistic: false
     turn_on_action:
@@ -306,6 +368,7 @@ number:
   - platform: template
     name: "HK1 Reduzierte Raumtemperatur einstellen"
     id: vito_ctrl14
+    device_id: vito_hk1
     min_value: 3
     max_value: 37
     step: 1
@@ -319,6 +382,7 @@ number:
   - platform: template
     name: "HK1 Neigung einstellen"
     id: vito_ctrl15
+    device_id: vito_hk1
     min_value: 0.2
     max_value: 3.5
     step: 0.1
@@ -331,6 +395,7 @@ number:
   - platform: template
     name: "HK1 Niveau einstellen"
     id: vito_ctrl16
+    device_id: vito_hk1
     min_value: -13
     max_value: 40
     step: 1
@@ -342,12 +407,25 @@ number:
       - lambda: vitodens::controller().request(16,x,millis());
     unit_of_measurement: "K"
 
+button:
+  - platform: template
+    name: "Gasdiagnose Vortag"
+    entity_category: diagnostic
+    on_press:
+      - lambda: |-
+          if (!vitodens::controller().probe_gas(millis()))
+            ESP_LOGW("gas", "Abgelehnt: Verbindung, HK1, Schreibsperre oder laufende Abfrage prüfen");
+
 interval:
   - interval: 10ms
     then:
       - lambda: |-
           auto &reader=vitodens::controller();
           static int program=-1;
+          static vitodens::HeatEstimate heat;
+          auto reset_heat = [&]() {
+            if (heat.reset()) id(vito_kw).publish_state(NAN);
+          };
           static uint32_t last[8] = {};
           auto now = millis();
           auto *burn = id(vito_burn);
@@ -367,6 +445,7 @@ interval:
               last[j]=0;
             }
           }
+          if (heat.stale(now)) reset_heat();
           static vitodens::Detection detection;
           reader.tick(now, *id(optolink_uart), [&](unsigned i, float v, const char *status) {
             const bool valid=std::isfinite(v);
@@ -374,11 +453,20 @@ interval:
             if (!valid) ESP_LOGW("optolink","0x%04X %s",addr,status);
             if (!i) {
               if(!valid) {
+                reset_heat();
                 detection.observe(0);
                 program=-1;
               }
               id(vito_link).publish_state(valid);
               if(valid) ESP_LOGI("optolink","P300 bereit, Gerätekennung 0x20CB");
+              return;
+            }
+            if (i>=vitodens::gas_start) {
+              if (valid) {
+                unsigned long raw = reader.gas_value();
+                ESP_LOGI("gas","Vortag %s 0x%04X Rohwert %lu (0x%08lX)",
+                  i==vitodens::gas_start ? "Heizung" : "Warmwasser",addr,raw,raw);
+              } else ESP_LOGW("gas","Keine gültige Antwort für 0x%04X",addr);
               return;
             }
             if (i>=vitodens::schema) {
@@ -432,6 +520,13 @@ interval:
               return;
             }
             if(values[i]) values[i]->publish_state(v);
+            if(i==2 || i==5 || i==21) {
+              if(!valid) reset_heat();
+              else if(heat.sample(i,v,now)) {
+                id(vito_kw).publish_state(heat.kw);
+                id(vito_kwh).publish_state(heat.kwh);
+              }
+            }
             int j=i==6 ? 0 : i==8 ? 1 : i==9 ? 2 : i==18 ? 3 : i==19 ? 4 : i==22 ? 5 : -1;
             if(j>=0) {
               if(valid) flags[j]->publish_state(v>0);
