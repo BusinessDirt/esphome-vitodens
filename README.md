@@ -1,0 +1,84 @@
+# ESPHome Vitodens
+
+Local Home Assistant monitoring and control of a Viessmann Vitodens 300-W B3HB with Vitotronic 200 HO2B. An ESP32-S3 communicates with an Optolink USB cable over P300. The running device uses the ESPHome API and needs no vendor cloud.
+
+This independent project targets controller ID `0x20CB` and system scheme `00:2` (one unmixed circuit and domestic hot water). The ID alone does not establish compatibility. The package keeps German entity names for existing installations.
+
+## Hardware and software
+
+- ESP32-S3 with native USB host, 16 MB flash and 8 MB octal PSRAM for the included example.
+- CP2102 Optolink cable, USB ID `10C4:EA60`, at 4800 baud, 8E2. Plug it into the native USB host. Use UART0 for logging.
+- Verify host power against the exact board schematic. Avoid connecting two power sources to linked VBUS rails.
+- Tested build target: ESPHome 2026.11.3. The 2.0 predecessor was used for live readings and one normal room target change. Other writes have simulation coverage only. Check local readings before allowing changes.
+
+## Install or migrate from 2.0
+
+Back up the working device YAML and any local components. Keep the existing device name, API key, OTA settings and Wi-Fi configuration. Replace the old local Vitodens include with the following blocks. Merge any existing keys of the same name. Remove duplicate Vitodens sources. No local header or component folder is required for the Git version.
+
+```yaml
+substitutions:
+  vitodens_version: v2.1.0
+
+packages:
+  vitodens:
+    url: https://github.com/BusinessDirt/esphome-vitodens
+    ref: ${vitodens_version}
+    files: [packages/vitodens.yaml]
+
+external_components:
+  - source:
+      type: git
+      url: https://github.com/BusinessDirt/esphome-vitodens
+      ref: ${vitodens_version}
+    components: [vitodens, vito_dhw]
+
+```
+
+For a new device see [the complete example](examples/esp32-s3.yaml). Keep `wifi_ssid`, `wifi_password` and `vitodens_api_key` in your own ESPHome secrets file. Use a random 32-byte base64 key for the encrypted API. The example uses that key for OTA. Never commit device secrets, compiled firmware or real logs.
+
+Validate the configuration and install it from ESPHome Device Builder. For an existing node choose **Install → Wirelessly**. Check **Optolink Verbindung**, **Anlagenschema** and **Heizkreise**. The reader checks the controller ID and waits for two matching schema responses before polling HK1. Keep the local backup until the update has been verified.
+
+## Controls and limits
+
+**Schreibfreigabe 5 Minuten** starts off. Enable it only when intentionally changing a setting. Any client with control access can operate this switch. Restrict network and Home Assistant access accordingly.
+
+| Entity | Function | Register |
+|---|---|---|
+| Heizung Haus | Normal room target, 3–37 °C | 2306 |
+| Warmwasserspeicher Steuerung | Storage target, 50–60 °C | 6300 |
+| HK1 Reduzierte Raumtemperatur einstellen | Reduced target, 3–37 °C | 2307 |
+| HK1 Neigung einstellen | Curve slope, 0.2–3.5 | 27D3 |
+| HK1 Niveau einstellen | Curve offset, −13 to +40 K | 27D4 |
+| HK1 Betriebsart wählen | Standby, hot water only, heating and hot water | 2323 |
+| HK1 Sparbetrieb schalten | Economy setting | 2331 |
+| HK1 Partybetrieb schalten | Party setting | 2330 |
+
+Turning climate heating off from heating mode selects hot water only. Use the program selector for standby. The heating target applies to the whole circuit. The temperature ranges are input limits. Follow the system's hygiene, frost and scald protection requirements. The ESP does not time out economy or party settings.
+
+Send one change at a time. The controller reads the old value, skips identical values, sends at most one write and checks the reply and a fresh read. Wait for **Schreibstatus** to report **Rücklesung bestätigt** and verify on the boiler. If confirmation fails, check the actual setting before any further changes. The five-minute lock, disconnects, a reboot or reverting the firmware do not undo a change already sent.
+
+## Updates and rollback
+
+Select a [published release](https://github.com/BusinessDirt/esphome-vitodens/releases), change only `vitodens_version`, validate and install. Use the same procedure with the previous tag to roll back. For the original local 2.0 setup, restore its local folder and include. GitHub is used during builds. Publishing a release never flashes devices.
+
+## Development
+
+Use Linux with Python 3.12, Git, OpenSSL and g++. Run in an isolated Python environment.
+
+```sh
+python -m pip install -r requirements.txt
+bash tests/check.sh
+```
+
+The check runs both host tests, creates a temporary local Git fixture, validates both Git imports and compiles the ESP32-S3 firmware with temporary credentials. ESP-IDF downloads may be required. No compiled images or secrets are published.
+
+For a new release update VERSION, the version in the example and README, and CHANGELOG.md together. The release job runs after successful checks on main and skips existing releases. Review write changes against actual hardware before deploying.
+
+## References
+
+- [OpenV register definitions](https://github.com/openv/vcontrold/blob/master/xml/300/vito.xml)
+- [B3HB register and control reference](https://github.com/alex1255/vitodens-b3hb-home-assistant-local)
+- [P300 protocol examples](https://gist.github.com/artekw/1edd5efd02afb8b061a9c4089d9d2bc3)
+- [ESPHome packages](https://esphome.io/components/packages/) and [external components](https://esphome.io/components/external_components/)
+
+MIT license. This project is unaffiliated with Viessmann.

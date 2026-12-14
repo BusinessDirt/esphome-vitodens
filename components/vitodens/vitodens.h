@@ -1,0 +1,395 @@
+#pragma once
+#include <cmath>
+#include <cstdint>
+#include <cstdio>
+
+namespace vitodens {
+struct Point {
+  uint16_t address;
+  uint8_t bytes;
+  float scale, low, high;
+};
+inline constexpr Point points[] = {{0x00F8, 2, 1, 0, 0},  // Kennung, Big Endian
+                                   {0x0800, 2, .1f, -60, 70},
+                                   {0x0802, 2, .1f, 0, 130},
+                                   {0x0804, 2, .1f, 0, 110},
+                                   {0x0808, 2, .1f, 0, 250},
+                                   {0x0C20, 2, .01f, 0, 130},
+                                   {0x55D3, 1, 1, 0, 100},
+                                   {0x0A3C, 1, 1, 0, 100},
+                                   {0x6513, 1, 1, 0, 1},
+                                   {0x6515, 1, 1, 0, 1},
+                                   {0x088A, 4, 1, 0, 1e9f},
+                                   {0x08A7, 4, 1.f / 3600, 0, 500000},
+                                   {0x6300, 1, 1, 0, 100},
+                                   {0x2306, 1, 1, 3, 37},
+                                   {0x2307, 1, 1, 3, 37},
+                                   {0x27D3, 1, .1f, .2f, 3.5f},
+                                   {0x27D4, 1, 1, -13, 40},
+                                   {0x2323, 1, 1, 0, 255},
+                                   {0x2331, 1, 1, 0, 1},
+                                   {0x2330, 1, 1, 0, 1},
+                                   {0x555A, 2, .1f, 0, 130},
+                                   {0x0C24, 2, 1, 0, 65534},
+                                   {0x0884, 1, 1, 0, 1},
+                                   {0x5738, 1, 1, 0, 255},
+                                   {0x7700, 1, 1, 0, 255},
+                                   {0x7700, 2, 1, 0, 65535}};
+inline constexpr unsigned count = sizeof(points) / sizeof(Point);
+
+inline constexpr unsigned schema = count - 2;
+inline constexpr const char* layout(unsigned code) {
+  switch (code) {
+    case 1:
+    case 2:
+      return "1 Heizkreis | HK1 (A1)";
+    case 3:
+    case 4:
+      return "1 Heizkreis | HK2 (M2)";
+    case 5:
+    case 6:
+      return "2 Heizkreise | HK1 (A1) + HK2 (M2)";
+    case 7:
+    case 8:
+      return "2 Heizkreise | HK2 (M2) + HK3 (M3)";
+    case 9:
+    case 10:
+      return "3 Heizkreise | HK1 (A1) + HK2 (M2) + HK3 (M3)";
+    default:
+      return nullptr;
+  }
+}
+class Detection {
+  unsigned previous = 0;
+
+ public:
+  const char* observe(unsigned code) {
+    const char* name = layout(code);
+    bool confirmed = name && code == previous;
+    previous = name ? code : 0;
+    return confirmed ? name : nullptr;
+  }
+};
+
+inline constexpr unsigned periods[] = {0,  15, 15, 15,  15,  15, 5,  5,  5,  5,  60, 60,
+                                       30, 30, 30, 300, 300, 30, 30, 30, 30, 15, 30, 30};
+static_assert(sizeof(periods) / sizeof(periods[0]) == schema);
+inline const char* mode_name(unsigned code) {
+  switch (code) {
+    case 0:
+      return "Abschaltbetrieb";
+    case 1:
+      return "Nur Warmwasser";
+    case 2:
+      return "Heizen und Warmwasser";
+    default:
+      return nullptr;
+  }
+}
+class Schedule {
+  uint32_t last[schema]{}, pause[schema]{};
+  unsigned probe = schema, previous = 0;
+  bool enabled = false;
+
+ public:
+  void disconnect() {
+    if (previous == 2) {
+      previous = 0;
+      pause[0] = 0;
+    }
+    enabled = false;
+  }
+  bool hk1() const { return enabled; }
+  unsigned select(uint32_t now) const {
+    // Index zero in this array schedules the shared schema probe.
+    if (uint32_t(now - last[0]) >= pause[0]) return probe;
+    unsigned best = 0;
+    uint32_t overdue = 0;
+    for (unsigned i = 1; i < schema; i++) {
+      if (i >= 13 && i <= 19 && !enabled) continue;
+      const uint32_t age = now - last[i];
+      if (age >= pause[i] && (!best || age - pause[i] > overdue)) {
+        best = i;
+        overdue = age - pause[i];
+      }
+    }
+    return best;
+  }
+  void finish(unsigned i, uint32_t now, bool ok, unsigned code = 0) {
+    if (i >= schema) {
+      last[0] = now;
+      if (!ok) {
+        pause[0] = probe == schema ? 5000 : 300000;
+        probe = probe == schema ? schema + 1 : schema;
+        previous = 0;
+        enabled = false;
+        return;
+      }
+      enabled = (code == 2 && previous == 2);
+      pause[0] = (previous == code && layout(code)) ? 300000 : layout(code) ? 3000 : 60000;
+      previous = layout(code) ? code : 0;
+    } else if (i) {
+      last[i] = now;
+      pause[i] = ok ? periods[i] * 1000u : (i >= 13 ? 300000u : 30000u);
+    }
+  }
+};
+
+// A command must match index, address, width, limits and grid.
+inline bool encode(unsigned i, float v, uint8_t& raw) {
+  if (!std::isfinite(v) || i < 12 || i > 19 || points[i].bytes != 1) return false;
+  constexpr uint16_t allowed[] = {0x6300, 0x2306, 0x2307, 0x27D3, 0x27D4, 0x2323, 0x2331, 0x2330};
+  constexpr float low[] = {50, 3, 3, .2f, -13, 0, 0, 0};
+  constexpr float high[] = {60, 37, 37, 3.5f, 40, 2, 1, 1};
+  unsigned k = i - 12;
+  if (points[i].address != allowed[k] || v < low[k] || v > high[k]) return false;
+  float n = (i == 15 ? 10.f * v : v);
+  if (std::fabs(n - std::round(n)) > 0.0001f) return false;
+  raw = static_cast<uint8_t>(int(std::round(n)));
+  return true;
+}
+
+class Reader {
+  enum class Phase { rest, ready, init, request, receive };
+  Phase phase = Phase::rest;
+  uint32_t since = 0, delay_ms = 4000;
+  unsigned index = 0, used = 0;
+  Schedule schedule;
+  enum class Job { none, queued, pre, send, sent, verify, check };
+  Job job = Job::none;
+  unsigned target = 0;
+  uint8_t wanted = 0;
+  bool armed = false, connected = false;
+  uint32_t opened = 0, ordered = 0, last_good = 0;
+  char status_[150] = "Schreibzugriff gesperrt";
+  bool dirty = true;
+  void note(const char* msg, unsigned i = 0) {
+    if (i > 0 && i < schema)
+      std::snprintf(status_, sizeof(status_), "0x%04X | %s", unsigned(points[i].address), msg);
+    else
+      std::snprintf(status_, sizeof(status_), "%s", msg);
+    dirty = true;
+  }
+  void stop_job(const char* why) {
+    note(why, target);
+    armed = false;
+    job = Job::none;
+  }
+  bool in_flight() const { return job == Job::sent || job == Job::verify || job == Job::check; }
+  uint8_t buf[32]{};
+  void wait(Phase p, uint32_t now, uint32_t ms) {
+    phase = p;
+    since = now;
+    delay_ms = ms;
+    used = 0;
+  }
+  static uint8_t sum(const uint8_t* b, unsigned n) {
+    uint8_t s = 0;
+    for (unsigned i = 1; i + 1 < n; i++) s += b[i];
+    return s;
+  }
+
+ public:
+  const char* notification() {
+    if (!dirty) return nullptr;
+    dirty = false;
+    return status_;
+  }
+  bool unlocked() const { return armed; }
+  bool ready(uint32_t now) const {
+    return connected && schedule.hk1() && uint32_t(now - last_good) < 10000;
+  }
+  void lock() {
+    armed = false;
+    if (in_flight()) {
+      note("Gesperrt, Rücklesung läuft", target);
+      return;
+    }
+    job = Job::none;
+    note("Schreibzugriff gesperrt");
+  }
+  bool enable(uint32_t now) {
+    if (!ready(now) || job != Job::none) {
+      note("Freigabe abgelehnt: Verbindung, Schema oder Auftrag prüfen");
+      return false;
+    }
+    armed = true;
+    opened = now;
+    note("Freigegeben für 5 Minuten");
+    return true;
+  }
+  bool request(unsigned i, float v, uint32_t now) {
+    if (job != Job::none) {
+      note("Abgelehnt: Auftrag läuft bereits");
+      return false;
+    }
+    if (!armed || !ready(now) || uint32_t(now - opened) >= 300000) {
+      armed = false;
+      note("Abgelehnt: Schreibzugriff gesperrt");
+      return false;
+    }
+    if (!encode(i, v, wanted)) {
+      note("Abgelehnt: Wert oder Register ungültig");
+      return false;
+    }
+    target = i;
+    ordered = now;
+    job = Job::queued;
+    note("Prüfe aktuellen Wert", target);
+    return true;
+  }
+  // report(index, value, status). Index 0 is the link and device ID.
+  template <class Port, class Report>
+  void tick(uint32_t now, Port& port, Report report) {
+    if (armed && (uint32_t(now - opened) >= 300000 || !ready(now))) lock();
+    if (job != Job::none && !in_flight() && uint32_t(now - ordered) > 4000)
+      stop_job("Auftrag abgelaufen");
+    auto lost = [&](const char* why) {
+      connected = false;
+      schedule.disconnect();
+      if (in_flight())
+        stop_job("Ergebnis unklar. Anzeige prüfen. Gesperrt");
+      else if (armed || job != Job::none)
+        stop_job("Verbindung unterbrochen. Gesperrt");
+      if (phase == Phase::receive && index != 0) {
+        schedule.finish(index, now, false);
+        report(index, NAN, why);
+      }
+      report(0, NAN, why);
+      wait(Phase::rest, now, 5000);
+    };
+    for (int budget = 64; budget > 0 && port.available(); --budget) {
+      uint8_t b;
+      if (!port.read_byte(&b)) break;
+      if (phase == Phase::ready && b == 5) {
+        const uint8_t init[] = {0x16, 0, 0};
+        port.write_array(init, 3);
+        wait(Phase::init, now, 1500);
+      } else if (phase == Phase::init && b == 6) {
+        index = 0;
+        wait(Phase::request, now, 10);
+      } else if (phase == Phase::receive) {
+        if (!used && b != 0x41) {
+          if (b == 0x15 || b == 5) {
+            lost("NAK/ENQ");
+            return;
+          }
+          continue;  // includes command ACK
+        }
+        buf[used++] = b;
+        if (used < 2) continue;
+        const unsigned total = buf[1] + 3u;
+        if (total < 4 || total > sizeof(buf)) {
+          lost("Rahmenlänge");
+          return;
+        }
+        if (used < total) continue;
+        if (sum(buf, total) != buf[total - 1]) {
+          lost("Prüfsumme");
+          return;
+        }
+        port.write_byte(6);
+        const auto& p = points[index];
+        if (job == Job::sent) {
+          if (total != 8 || buf[2] != 1 || buf[3] != 2 || (buf[4] * 256 + buf[5]) != p.address ||
+              buf[6] != 1) {
+            lost("Ungültige Schreibantwort");
+            return;
+          }
+          job = Job::verify;
+          wait(Phase::request, now, 600);
+          return;
+        }
+        if (total != 8u + p.bytes || buf[2] != 1 || buf[3] != 1 ||
+            (buf[4] * 256 + buf[5]) != p.address || buf[6] != p.bytes) {
+          lost("Unerwartete Antwort");
+          return;
+        }
+        if (index == 0) {
+          if (buf[7] != 0x20 || buf[8] != 0xCB) {
+            report(0, NAN, "Kennung ungleich 20CB");
+            wait(Phase::rest, now, 60000);
+            return;
+          }
+          connected = true;
+          last_good = now;
+          report(0, 0x20CB, "P300 bereit");
+        } else {
+          uint32_t raw = 0;
+          for (unsigned i = 0; i < p.bytes; i++) raw |= uint32_t(buf[7 + i]) << (8 * i);
+          float val = float(raw);
+          if (index == 1 && raw >= 32768) val -= 65536.f;
+          if (index == 16 && raw >= 128) val -= 256.f;
+          val *= p.scale;
+          last_good = now;
+          schedule.finish(index, now, val >= p.low && val <= p.high, raw & 255u);
+          if (val < p.low || val > p.high)
+            report(index, NAN, "Wert außerhalb des Bereichs");
+          else
+            report(index, val, "OK");
+          if (index >= schema && !schedule.hk1() && armed) lock();
+          if (job == Job::pre) {
+            uint8_t old = 0;
+            if (index != target || !encode(index, val, old))
+              stop_job("Ausgangswert außerhalb der Freigabe");
+            else if (old == wanted) {
+              job = Job::none;
+              note("Bereits eingestellt", target);
+            } else
+              job = Job::send;
+          } else if (job == Job::check) {
+            if (index == target && raw == wanted) {
+              job = Job::none;
+              note(armed ? "Rücklesung bestätigt" : "Rücklesung bestätigt, gesperrt", target);
+            } else
+              stop_job("Rücklesung weicht ab. Anzeige prüfen. Gesperrt");
+          }
+        }
+        index = schema;
+        wait(Phase::request, now, 200);
+      }
+    }
+    if (uint32_t(now - since) < delay_ms) return;
+    if (phase == Phase::rest) {
+      port.write_byte(4);
+      wait(Phase::ready, now, 5500);
+    } else if (phase == Phase::request) {
+      if (index != 0) {
+        if (job == Job::send && armed && ready(now)) {
+          const uint16_t a = points[target].address;
+          uint8_t w[] = {0x41, 6, 0, 2, uint8_t(a >> 8), uint8_t(a), 1, wanted, 0};
+          w[8] = sum(w, 9);
+          index = target;
+          job = Job::sent;
+          note("Gesendet, warte auf Bestätigung", target);
+          port.write_array(w, 9);
+          wait(Phase::receive, now, 1800);
+          return;
+        }
+        if (job == Job::queued) {
+          index = target;
+          job = Job::pre;
+        } else if (job == Job::verify) {
+          index = target;
+          job = Job::check;
+        } else
+          index = schedule.select(now);
+        if (!index) {
+          index = schema;
+          return;
+        }
+      }
+      const auto& p = points[index];
+      uint8_t q[] = {0x41, 5, 0, 1, uint8_t(p.address >> 8), uint8_t(p.address), p.bytes, 0};
+      q[7] = sum(q, 8);
+      port.write_array(q, 8);
+      wait(Phase::receive, now, 1800);
+    } else
+      lost("Zeitüberschreitung");
+  }
+};
+}  // namespace vitodens
+
+namespace vitodens {
+Reader& controller();
+}

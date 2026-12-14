@@ -1,0 +1,448 @@
+vitodens:
+
+usb_host:
+
+usb_uart:
+  - type: cp210x
+    channels:
+      - id: optolink_uart
+        baud_rate: 4800
+        data_bits: 8
+        parity: EVEN
+        stop_bits: 2
+        buffer_size: 1024
+        dummy_receiver: false
+        debug: false
+
+binary_sensor:
+  - platform: template
+    name: "Optolink Verbindung"
+    device_class: connectivity
+    entity_category: diagnostic
+    id: vito_link
+  - platform: template
+    name: "Brenner aktiv (aus Modulation)"
+    id: vito_burn
+  - platform: template
+    name: "Speicherladepumpe"
+    id: vito_charge
+  - platform: template
+    name: "Zirkulationspumpe"
+    id: vito_circ
+  - platform: template
+    name: "HK1 Sparbetrieb"
+    id: vito_eco
+  - platform: template
+    name: "HK1 Partybetrieb"
+    id: vito_party
+  - platform: template
+    name: "Brennerstörung"
+    id: vito_fault
+    device_class: problem
+
+sensor:
+  - platform: template
+    name: "Außentemperatur"
+    id: vito_s1
+    update_interval: never
+    unit_of_measurement: "°C"
+    accuracy_decimals: 1
+    state_class: measurement
+    device_class: temperature
+    filters:
+      - timeout: 120s
+  - platform: template
+    name: "Kesseltemperatur"
+    id: vito_s2
+    update_interval: never
+    unit_of_measurement: "°C"
+    accuracy_decimals: 1
+    state_class: measurement
+    device_class: temperature
+    filters:
+      - timeout: 120s
+  - platform: template
+    name: "Warmwasserspeicher"
+    id: vito_s3
+    update_interval: never
+    unit_of_measurement: "°C"
+    accuracy_decimals: 1
+    state_class: measurement
+    device_class: temperature
+    filters:
+      - timeout: 120s
+  - platform: template
+    name: "Abgastemperatur"
+    id: vito_s4
+    update_interval: never
+    unit_of_measurement: "°C"
+    accuracy_decimals: 1
+    state_class: measurement
+    device_class: temperature
+    filters:
+      - timeout: 120s
+  - platform: template
+    name: "Rücklauf berechnet"
+    id: vito_s5
+    update_interval: never
+    unit_of_measurement: "°C"
+    accuracy_decimals: 1
+    state_class: measurement
+    device_class: temperature
+    filters:
+      - timeout: 120s
+  - platform: template
+    name: "Brennermodulation"
+    id: vito_s6
+    update_interval: never
+    unit_of_measurement: "%"
+    accuracy_decimals: 0
+    state_class: measurement
+    filters:
+      - timeout: 120s
+  - platform: template
+    name: "Pumpenleistung"
+    id: vito_s7
+    update_interval: never
+    unit_of_measurement: "%"
+    accuracy_decimals: 0
+    state_class: measurement
+    filters:
+      - timeout: 120s
+  - platform: template
+    name: "Brennerstarts"
+    id: vito_s10
+    update_interval: never
+    unit_of_measurement: "Starts"
+    accuracy_decimals: 0
+    state_class: total_increasing
+    filters:
+      - timeout: 120s
+  - platform: template
+    name: "Brennerbetriebsstunden"
+    id: vito_s11
+    update_interval: never
+    unit_of_measurement: "h"
+    accuracy_decimals: 1
+    state_class: total_increasing
+    device_class: duration
+    filters:
+      - timeout: 120s
+  - platform: template
+    name: "Warmwasser Solltemperatur"
+    id: vito_s12
+    update_interval: never
+    unit_of_measurement: "°C"
+    accuracy_decimals: 0
+    state_class: measurement
+    device_class: temperature
+    filters:
+      - timeout: 120s
+  - platform: template
+    name: "HK1 Raum-Solltemperatur"
+    id: vito_s13
+    update_interval: never
+    accuracy_decimals: 0
+    state_class: measurement
+    unit_of_measurement: "°C"
+    device_class: temperature
+    filters:
+      - timeout: 120s
+  - platform: template
+    name: "HK1 Reduzierte Raumtemperatur"
+    id: vito_s14
+    update_interval: never
+    accuracy_decimals: 0
+    state_class: measurement
+    unit_of_measurement: "°C"
+    device_class: temperature
+    filters:
+      - timeout: 120s
+  - platform: template
+    name: "HK1 Heizkennlinie Neigung"
+    id: vito_s15
+    update_interval: never
+    accuracy_decimals: 1
+    state_class: measurement
+    filters:
+      - timeout: 660s
+  - platform: template
+    name: "HK1 Heizkennlinie Niveau"
+    id: vito_s16
+    update_interval: never
+    accuracy_decimals: 0
+    state_class: measurement
+    unit_of_measurement: "K"
+    filters:
+      - timeout: 660s
+  - platform: template
+    name: "Kessel-Solltemperatur"
+    id: vito_s20
+    update_interval: never
+    accuracy_decimals: 1
+    state_class: measurement
+    unit_of_measurement: "°C"
+    device_class: temperature
+    filters:
+      - timeout: 120s
+  - platform: template
+    name: "Volumenstrom"
+    id: vito_s21
+    update_interval: never
+    accuracy_decimals: 0
+    state_class: measurement
+    unit_of_measurement: "L/h"
+    device_class: volume_flow_rate
+    filters:
+      - timeout: 120s
+
+text_sensor:
+  - platform: template
+    name: "Heizkreise"
+    id: vito_hk
+    icon: mdi:radiator
+    update_interval: never
+  - platform: template
+    name: "Anlagenschema"
+    id: vito_schema
+    entity_category: diagnostic
+    update_interval: never
+  - platform: template
+    name: "HK1 Betriebsart"
+    id: vito_mode
+    update_interval: never
+  - platform: template
+    name: "Fehlerstatus Brennersteuergerät"
+    id: vito_code
+    entity_category: diagnostic
+    update_interval: never
+
+  - platform: template
+    name: "Schreibstatus"
+    id: vito_status
+    entity_category: diagnostic
+    update_interval: never
+
+water_heater:
+  - platform: vito_dhw
+    name: "Warmwasserspeicher Steuerung"
+    id: vito_tank
+
+climate:
+  - platform: template
+    name: "Heizung Haus"
+    id: vito_heat
+    supported_modes: ["OFF", HEAT]
+    supports_current_temperature: false
+    restore_mode: NO_RESTORE
+    optimistic: false
+    visual:
+      min_temperature: 3
+      max_temperature: 37
+      temperature_step: 1
+    set_target_temperature_action:
+      - lambda: vitodens::controller().request(13,x,millis());
+    set_mode_action:
+      - lambda: |-
+          if (x==climate::CLIMATE_MODE_HEAT)
+            vitodens::controller().request(17,2,millis());
+          else if (x==climate::CLIMATE_MODE_OFF && id(vito_heat).mode==climate::CLIMATE_MODE_HEAT)
+            vitodens::controller().request(17,1,millis());
+
+select:
+  - platform: template
+    name: "HK1 Betriebsart wählen"
+    id: vito_program
+    options:
+      - "Abschaltbetrieb"
+      - "Nur Warmwasser"
+      - "Heizen und Warmwasser"
+    lambda: return {};
+    update_interval: never
+    optimistic: false
+    set_action:
+      - lambda: |-
+          for(unsigned k=0;k<3;k++)
+            if(x==vitodens::mode_name(k)) {
+              vitodens::controller().request(17,k,millis());
+              return;
+            }
+
+switch:
+  - platform: template
+    name: "Schreibfreigabe 5 Minuten"
+    id: vito_enable
+    icon: mdi:lock-open-outline
+    restore_mode: ALWAYS_OFF
+    optimistic: false
+    turn_on_action:
+      - lambda: |-
+          vitodens::controller().enable(millis());
+          id(vito_enable).publish_state(vitodens::controller().unlocked());
+    turn_off_action:
+      - lambda: |-
+          vitodens::controller().lock();
+          id(vito_enable).publish_state(false);
+  - platform: template
+    name: "HK1 Sparbetrieb schalten"
+    id: vito_ctrl18
+    restore_mode: DISABLED
+    optimistic: false
+    turn_on_action:
+      - lambda: vitodens::controller().request(18,1,millis());
+    turn_off_action:
+      - lambda: vitodens::controller().request(18,0,millis());
+  - platform: template
+    name: "HK1 Partybetrieb schalten"
+    id: vito_ctrl19
+    restore_mode: DISABLED
+    optimistic: false
+    turn_on_action:
+      - lambda: vitodens::controller().request(19,1,millis());
+    turn_off_action:
+      - lambda: vitodens::controller().request(19,0,millis());
+
+number:
+  - platform: template
+    name: "HK1 Reduzierte Raumtemperatur einstellen"
+    id: vito_ctrl14
+    min_value: 3
+    max_value: 37
+    step: 1
+    mode: box
+    lambda: return {};
+    update_interval: never
+    optimistic: false
+    set_action:
+      - lambda: vitodens::controller().request(14,x,millis());
+    unit_of_measurement: "°C"
+  - platform: template
+    name: "HK1 Neigung einstellen"
+    id: vito_ctrl15
+    min_value: 0.2
+    max_value: 3.5
+    step: 0.1
+    mode: box
+    lambda: return {};
+    update_interval: never
+    optimistic: false
+    set_action:
+      - lambda: vitodens::controller().request(15,x,millis());
+  - platform: template
+    name: "HK1 Niveau einstellen"
+    id: vito_ctrl16
+    min_value: -13
+    max_value: 40
+    step: 1
+    mode: box
+    lambda: return {};
+    update_interval: never
+    optimistic: false
+    set_action:
+      - lambda: vitodens::controller().request(16,x,millis());
+    unit_of_measurement: "K"
+
+interval:
+  - interval: 10ms
+    then:
+      - lambda: |-
+          auto &reader=vitodens::controller();
+          static int program=-1;
+          static uint32_t last[8] = {};
+          auto now = millis();
+          auto *burn = id(vito_burn);
+          esphome::binary_sensor::BinarySensor *flags[] = {burn, id(vito_charge), id(vito_circ),
+            id(vito_eco), id(vito_party), id(vito_fault)};
+          esphome::sensor::Sensor *values[] = {nullptr, id(vito_s1), id(vito_s2),
+            id(vito_s3), id(vito_s4), id(vito_s5), id(vito_s6), id(vito_s7),
+            nullptr, nullptr, id(vito_s10), id(vito_s11), id(vito_s12),
+            id(vito_s13), id(vito_s14), id(vito_s15), id(vito_s16), nullptr,
+            nullptr, nullptr, id(vito_s20), id(vito_s21), nullptr, nullptr};
+          static_assert(sizeof(values)/sizeof(values[0]) == vitodens::schema);
+          for (int j=0;j<8;j++) {
+            if (last[j] && uint32_t(now-last[j])>120000) {
+              if(j<6) flags[j]->invalidate_state();
+              else if(j==6) id(vito_mode).publish_state("Unbekannt");
+              else id(vito_code).publish_state("Unbekannt");
+              last[j]=0;
+            }
+          }
+          static vitodens::Detection detection;
+          reader.tick(now, *id(optolink_uart), [&](unsigned i, float v, const char *status) {
+            const bool valid=std::isfinite(v);
+            const unsigned addr=vitodens::points[i].address;
+            if (!valid) ESP_LOGW("optolink","0x%04X %s",addr,status);
+            if (!i) {
+              if(!valid) {
+                detection.observe(0);
+                program=-1;
+              }
+              id(vito_link).publish_state(valid);
+              if(valid) ESP_LOGI("optolink","P300 bereit, Gerätekennung 0x20CB");
+              return;
+            }
+            if (i>=vitodens::schema) {
+              if (!valid) {
+                detection.observe(0);
+                id(vito_hk).publish_state("Unbekannt (Lesefehler)");
+                id(vito_schema).publish_state("Lesefehler 0x7700");
+                return;
+              }
+              unsigned raw=static_cast<unsigned>(v);
+              unsigned code=raw & 255u;
+              const char *name=detection.observe(code);
+              char label[96];
+              snprintf(label,sizeof(label),"00:%u | 0x7700 = %02X (%u Byte)",code,raw,
+                       unsigned(vitodens::points[i].bytes));
+              id(vito_schema).publish_state(label);
+              const char *result=name ? name : vitodens::layout(code) ?
+                "Warte auf Bestätigung" : "Unbekanntes Schema";
+              id(vito_hk).publish_state(result);
+              ESP_LOGI("heizkreise","%s | %s",label,result);
+              return;
+            }
+            if(valid) ESP_LOGD("optolink","0x%04X = %.2f",addr,v);
+            if (i==17) {
+              program=valid && v>=0 && v<=2 ? int(v) : -1;
+              if(program>=0) id(vito_program).publish_state(size_t(program));
+            }
+            if ((i==13 || i==17) && program>=0) {
+              id(vito_heat).mode=program==2 ? climate::CLIMATE_MODE_HEAT : climate::CLIMATE_MODE_OFF;
+              id(vito_heat).target_temperature=i==13 ? v : id(vito_s13).state;
+              id(vito_heat).publish_state();
+            }
+            if((i==3 || i==12 || i==17) && program>=0)
+              id(vito_tank).report(i==3 ? v : id(vito_s3).state,i==12 ? v : id(vito_s12).state, program>0);
+            if(i==14) id(vito_ctrl14).publish_state(v);
+            if(i==15) id(vito_ctrl15).publish_state(v);
+            if(i==16) id(vito_ctrl16).publish_state(v);
+            if(valid && i==18) id(vito_ctrl18).publish_state(v>0);
+            if(valid && i==19) id(vito_ctrl19).publish_state(v>0);
+            if(i==17 || i==23) {
+              char out[48]="Unbekannt";
+              if(valid) {
+                unsigned code=static_cast<unsigned>(v);
+                if(i==23) snprintf(out,sizeof(out),"0x%02X",code);
+                else if(const char *mode=vitodens::mode_name(code)) snprintf(out,sizeof(out),"%s",mode);
+                else snprintf(out,sizeof(out),"Unbekannt (0x%02X)",code);
+              }
+              last[i==17 ? 6 : 7]=valid ? now : 0;
+              if(i==17) id(vito_mode).publish_state(out);
+              else id(vito_code).publish_state(out);
+              return;
+            }
+            if(values[i]) values[i]->publish_state(v);
+            int j=i==6 ? 0 : i==8 ? 1 : i==9 ? 2 : i==18 ? 3 : i==19 ? 4 : i==22 ? 5 : -1;
+            if(j>=0) {
+              if(valid) flags[j]->publish_state(v>0);
+              else flags[j]->invalidate_state();
+              last[j]=valid ? now : 0;
+            }
+          });
+
+          if (id(vito_enable).state!=reader.unlocked())
+            id(vito_enable).publish_state(reader.unlocked());
+          if (const char *msg=reader.notification()) {
+            ESP_LOGI("vito_write","%s",msg);
+            id(vito_status).publish_state(msg);
+          }

@@ -1,0 +1,44 @@
+substitutions:
+  vitodens_version: v2.1.0
+
+packages:
+  vitodens:
+    url: https://github.com/BusinessDirt/esphome-vitodens
+    ref: ${vitodens_version}
+    files: [packages/vitodens.yaml]
+
+external_components:
+  - source:
+      type: git
+      url: https://github.com/BusinessDirt/esphome-vitodens
+      ref: ${vitodens_version}
+    components: [vitodens, vito_dhw]
+
+esphome:
+  name: esp32-s3-heizung
+  friendly_name: ESP32-S3 Heizung
+
+esp32:
+  variant: esp32s3
+  flash_size: 16MB
+  framework:
+    type: esp-idf
+
+psram:
+  mode: octal
+  speed: 80MHz
+
+logger:
+  hardware_uart: UART0
+
+wifi:
+  ssid: !secret wifi_ssid
+  password: !secret wifi_password
+
+api:
+  encryption:
+    key: !secret vitodens_api_key
+
+ota:
+  - platform: esphome
+    encryption: {}
