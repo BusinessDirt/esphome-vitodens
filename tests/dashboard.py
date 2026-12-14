@@ -123,6 +123,24 @@ for apex in (True, False):
             assert output.count('custom:auto-entities') == (2 if auto else 0)
             layout = yaml.safe_load(output)['views']
             check_charts(layout, apex)
+            heating = layout[2]['sections']
+            graph = 'custom:apexcharts-card' if apex else 'statistics-graph'
+            for section in heating[:3]:
+                assert [c['type'] for c in section['cards'][:2]] == ['heading', graph]
+            analysis = heating[2]['cards']
+            assert analysis[-1]['type'] == 'entities'
+            if apex:
+                assert len(analysis) == 3
+                burner = analysis[1]
+                assert burner['graph_span'] == '7d' and burner['span']['end'] == 'day'
+                assert [axis['id'] for axis in burner['yaxis']] == ['starts', 'hours']
+                assert [axis.get('opposite', False) for axis in burner['yaxis']] == [False, True]
+                assert [line['yaxis_id'] for line in burner['series']] == ['starts', 'hours']
+                assert burner['series'][1]['unit'] == 'h'
+                assert all(line['statistics'] == {'period':'day', 'type':'change'}
+                           for line in burner['series'])
+            else:
+                assert len(analysis) == (3 if compact else 4)
             assert '<ha-alert' not in output
             for view in layout:
                 for section in view['sections']:

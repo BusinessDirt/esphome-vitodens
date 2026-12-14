@@ -1,5 +1,10 @@
 # Changelog
 
+## v4.1.1
+
+- Place the three Heating charts above their readings. The ApexCharts profile combines seven days of burner starts (left axis) and runtime in hours (right axis) as side-by-side columns. Native charts keep separate scales in separate cards.
+- This update only affects the dashboard. Existing firmware and automations remain compatible.
+
 ## v4.1.0
 
 - Show warnings as individual theme-aware tiles. Reserve one grid row for headings within sections and use concise local names in both languages.
