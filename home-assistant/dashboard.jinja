@@ -1,4 +1,11 @@
-{% set use_card = true -%}
+{% set dashboard_options = {
+  'apexcharts': false,
+  'auto_entities': false,
+  'compact_mode': false,
+  'show_diagnostics': true,
+  'show_energy': true,
+  'show_automations': true
+} -%}
 {# Optional: alerts, holiday, departure, arrival, snapshot, away_helper, return_button. See README. #}
 {% set bindings = {} -%}
 {# Optional: Entity-ID von „Optolink Verbindung“ und abweichende IDs eintragen. #}
@@ -132,88 +139,231 @@ Beispiel für einen eigenen Namen: {% raw %}{% set overrides = {'outside': 'sens
               - entity: {{ e.unlock }}
                 state: "on"
 {% endmacro -%}
+{# Render one chart implementation only. Fetch recorder aggregates in both modes. #}
+{% macro trend(title, lines, days=1, period='5minute', stacked=false) %}
+{% set bar = period != '5minute' %}
+{% if dashboard_options.apexcharts %}
+          - type: custom:apexcharts-card
+            grid_options:
+              columns: 12
+              rows: {{ 4 if dashboard_options.compact_mode else 5 }}
+            graph_span: {{ '12mo' if period == 'month' else (days ~ 'd' if bar else '24h') }}
+            update_interval: {{ '1h' if period == 'month' else ('15min' if bar else '5min') }}
+{% if bar %}
+            span:
+              end: {{ period }}
+{% endif %}
+{% if stacked %}
+            stacked: true
+{% endif %}
+            header:
+              show: true
+              show_states: false
+              title: "{{ title }}"
+            apex_config:
+              chart:
+                animations: {enabled: false}
+                toolbar: {show: false}
+              dataLabels: {enabled: false}
+              markers: {size: 0}
+              legend:
+                show: {{ 'true' if lines|length > 1 else 'false' }}
+            series:
+{% for key,label,color in lines %}
+              - entity: {{ e[key] }}
+                name: "{{ label }}"
+                type: {{ 'column' if bar else 'line' }}
+                color: "var(--{{ color }}-color)"
+                show: {legend_value: false}
+                statistics:
+                  type: {{ 'change' if bar else 'mean' }}
+                  period: {{ period }}
+{% if not bar %}
+                curve: straight
+                stroke_width: 2
+                extend_to: false
+{% endif %}
+{% endfor %}
+{% else %}
+          - type: statistics-graph
+            title: "{{ title }}"
+            days_to_show: {{ days }}
+            period: {{ period }}
+            chart_type: {{ 'bar' if bar else 'line' }}
+            stat_types: [{{ 'change' if bar else 'mean' }}]
+            entities:
+{% for key,label,color in lines %}
+              - entity: {{ e[key] }}
+                name: "{{ label }}"
+{% endfor %}
+{% endif %}
+{% endmacro -%}
+{% macro heading(title,icon) %}
+      - type: grid
+        cards:
+          - type: heading
+            heading: "{{ title }}"
+            icon: mdi:{{ icon }}
+{% endmacro -%}
+{% macro tiles(items) %}
+{% for key,label,icon in items %}
+          - type: tile
+            entity: {{ e[key] }}
+            name: "{{ label }}"
+            icon: mdi:{{ icon }}
+            color: {{ {'boiler':'orange','tank':'blue','gas_h':'orange','gas_w':'blue','gas_total':'deep-orange','electric_today':'amber','return_temp':'teal','kw':'orange','flow':'teal'}.get(key,'state') }}
+{% if key in ['tank','tank_target','boiler','target'] and not dashboard_options.compact_mode %}
+            vertical: true
+            grid_options: {columns: 6, rows: 2}
+{% else %}
+            grid_options: {columns: 6, rows: 1}
+{% endif %}
+{% endfor %}
+{% endmacro -%}
+{% set temps = [('boiler','Kessel','orange'),('target','Soll','amber'),('return_temp','Rücklauf ≈','teal'),('tank','Speicher','blue')] %}
+{% set gas = [('gas_h','Raumheizung','orange'),('gas_w','Warmwasser','blue')] %}
+{% set compact = dashboard_options.compact_mode %}
 title: Vitodens
 views:
   - title: Übersicht
     path: uebersicht
     icon: mdi:home-thermometer-outline
-{% if use_card %}
-    type: panel
-    cards:
-      - type: custom:vitodens-overview
-        language: de
-        entities:
-{% for key in ['link','mode','fault','vito_cycling','vito_hour','kw','modulation','outside','boiler','tank','target','tank_target','flow','pump','return_temp','gas_h','gas_w','gas_total','electric_today'] %}
-          {{ key }}: {{ e[key] }}
-{% endfor %}
-{% else %}
     type: sections
     max_columns: 3
+    badges:
+{% for key,label,icon in [('link','Optolink','lan-connect'),('burner','Brenner','fire'),('outside','Außen','weather-partly-cloudy'),('mode','Betriebsart','radiator'),('unlock','Schreibzugriff','lock-outline')] %}
+      - type: entity
+        entity: {{ e[key] }}
+        icon: mdi:{{ icon }}
+        name: "{{ label }}"
+        show_name: true
+        show_state: true
+        tap_action: {action: more-info}
+{% endfor %}
     sections:
-{{ group('Anlagenstatus','access-point',['link','fault','mode','burner','modulation','kw']) }}
-{{ group('Kessel und Hydraulik','water-thermometer',['boiler','target','return_temp','outside','pump','flow']) }}
-{{ group('Warmwasser','water',['tank','tank_target','charge','circ']) }}
-{{ group('Verbrauch','meter-gas',['gas_total','gas_h','gas_w','electric_today']) }}
+{{ heading('Heizbetrieb','radiator') }}
+{% for key,state,level,msg in [('link','state_not','warning','Optolink offline · Messwerte können veraltet sein.'), ('fault','state','error','Brennerstörung · Fehlercode am Gerät prüfen.'),('vito_cycling','state','warning','Häufiges Takten')] %}
+          - type: markdown
+            visibility:
+              - condition: state
+                entity: {{ e[key] }}
+                {{ state }}: "on"
+            content: '<ha-alert alert-type="{{ level }}">{{ msg }}</ha-alert>'
+{% endfor %}
+{{ tiles([('boiler','Kessel','water-boiler'),('target','Soll','target'),('return_temp','Rücklauf ≈','thermometer-chevron-down'),('kw','Leistung ≈','fire')]) }}
+{% if not compact %}
+{{ tiles([('flow','Durchfluss','waves'),('normal','Raumziel','home-thermometer-outline')]) }}
 {% endif %}
-  - title: Statistik
+{% if not compact %}
+{% for key,name in [('modulation','Brenner'),('pump','Pumpe')] %}
+          - type: gauge
+            entity: {{ e[key] }}
+            name: {{ name }}
+            min: 0
+            max: 100
+            grid_options: {columns: 6, rows: 3}
+{% endfor %}
+{% endif %}
+{{ heading('Warmwasser','water-thermometer') }}
+{{ tiles([('tank','Speicher','water'),('tank_target','Soll','target'),('charge','Laden','pump'),('circ','Zirkulation','sync')]) }}
+          - type: heading
+            heading: Verbrauch heute
+            icon: mdi:meter-gas
+{{ tiles([('gas_total','Gas gesamt','meter-gas'),('electric_today','Strom','lightning-bolt'),('gas_h','Raumheizung','radiator'),('gas_w','Warmwasser','water')]) }}
+{% if not compact %}
+{{ heading('Temperaturen','chart-line') }}
+{{ trend('Verlauf · 24 Stunden',temps) }}
+          - type: heading
+            heading: Brennerstarts
+            icon: mdi:counter
+{{ tiles([('vito_hour','Letzte Stunde','clock-outline'),('vito_day','24 Stunden','calendar-today')]) }}
+{% endif %}
+{% if dashboard_options.show_energy %}
+  - title: Energie
     path: statistik
     icon: mdi:chart-bar
     type: sections
     max_columns: 3
     sections:
-{% for title,icon,keys in [('Gasverbrauch','fire',['gas_h','gas_w']),('Stromverbrauch','lightning-bolt',['electric_today']),('Wärmeleistung','radiator',['kwh'])] %}
-      - type: grid
-        cards:
-          - type: heading
-            heading: {{ title }}
-            icon: mdi:{{ icon }}
+{% for title,icon,key,lines in [('Gasverbrauch','meter-gas','gas_total',gas),('Stromverbrauch','lightning-bolt','electric_today',[('electric_today','Strom','amber')]),('Wärmemenge ≈','radiator','kwh',[('kwh','Wärmemenge ≈','teal')])] %}
+{{ heading(title,icon) }}
+{% for period,label in [('day','Heute'),('month','Monat')] %}
           - type: statistic
-            entity: {{ e['gas_total'] if keys[0]=='gas_h' else e[keys[0]] }}
-            name: {{ 'Tageswärme (geschätzt)' if keys[0]=='kwh' else title }} · Monat
+            grid_options: {columns: 6, rows: 2}
+            entity: {{ e[key] }}
+            name: {{ label }}
             stat_type: change
             period:
               calendar:
-                period: month
-          - type: statistics-graph
-            days_to_show: 7
-            period: day
-            chart_type: bar
-            stat_types: [change]
+                period: {{ period }}
+{% endfor %}
+{{ trend(title ~ ' · 14 Tage',lines,14,'day',key=='gas_total') }}
+{% if key=='gas_total' and not compact %}
+          - type: markdown
+            content: |-
+              {% raw %}{% set h = states('{% endraw %}{{ e.gas_h }}{% raw %}')|float(-1) %}
+              {% set w = states('{% endraw %}{{ e.gas_w }}{% raw %}')|float(-1) %}
+              {% set same_unit = state_attr('{% endraw %}{{ e.gas_h }}{% raw %}', 'unit_of_measurement') == state_attr('{% endraw %}{{ e.gas_w }}{% raw %}', 'unit_of_measurement') %}
+              **Warmwasseranteil heute** · {{ (100 * w / (h + w))|round(1) ~ ' %' if same_unit and h >= 0 and w >= 0 and h + w > 0 else '—' }}{% endraw %}
+{{ trend('Gasverbrauch · 12 Monate',gas,365,'month',true) }}
+{% elif key=='kwh' and not compact %}
+{{ trend('Wärmeleistung · 24 Stunden',[('kw','Leistung ≈','teal')]) }}
+{% elif key=='electric_today' %}
+          - type: entities
+            title: Zählerstände
+            show_header_toggle: false
             entities:
-{% for key in keys %}
-              - {{ e[key] }}
+{% for k in ['gas_total','gas_h','gas_w','electric_today','kwh','vito_efficiency'] %}
+              - entity: {{ e[k] }}
+{% if k == 'kwh' %}
+                name: Wärme seit Start ≈
+{% endif %}
+{% endfor %}
+{% if not compact %}
+          - type: heading
+            heading: Gas und Außenluft
+            icon: mdi:compare-horizontal
+{% for source,stat,icon in [('gas_total','change','meter-gas'),('outside','mean','thermometer')] %}
+{% for offset,label in [(0,'Letzte 7 Tage'),(-168,'7 Tage davor')] %}
+          - type: statistic
+            name: "{{ label }}"
+            icon: mdi:{{ icon }}
+            entity: {{ e[source] }}
+            stat_type: {{ stat }}
+            grid_options: {columns: 6, rows: 2}
+            period:
+              rolling_window:
+                duration: {hours: 168}
+                offset: {hours: {{ offset }}}
 {% endfor %}
 {% endfor %}
-{{ group('Zählerstände','counter',['gas_total','gas_h','gas_w','electric_today','kwh']) }}
-{{ group('Betriebsanalyse','chart-timeline-variant',['vito_hour','vito_day','vito_minutes','vito_cycling','vito_efficiency']) }}
-{{ group('Brennerlaufzeit','timer-outline',['starts','hours']) }}
-{% for key, label in [('starts','Brennerstarts'), ('hours','Brennerlaufzeit')] %}
-          - type: statistics-graph
-            title: {{ label }} · 7 Tage
-            days_to_show: 7
-            period: day
-            chart_type: bar
-            stat_types: [change]
-            entities: [{{ e[key] }}]
+{% endif %}
+{% endif %}
 {% endfor %}
+{% endif %}
   - title: Heizbetrieb
     path: betrieb
     icon: mdi:radiator
     type: sections
     max_columns: 3
     sections:
-{% for title,icon,keys,graph in [
-('Heizkreis 1','radiator',['mode','normal','reduced','slope','level','eco','party','outside'],['outside','normal','reduced']),
-('Kessel und Hydraulik','water-thermometer',['boiler','target','return_temp','exhaust','kw','flow','pump','burner','modulation'],['boiler','target','return_temp']),
-('Warmwasser','water',['tank','tank_target','charge','circ'],['tank','tank_target'])] %}
-{{ group(title,icon,keys) }}
-          - type: history-graph
-            hours_to_show: 24
-            entities:
-{% for key in graph %}
-              - {{ e[key] }}
-{% endfor %}
-{% endfor %}
+{{ group('Heizkreis 1','radiator',['mode','normal','reduced','slope','level','eco','party','outside']) }}
+{{ trend('Temperaturen · 24 Stunden',temps) }}
+{{ group('Kessel und Hydraulik','water-thermometer',['boiler','target','return_temp','exhaust','kw','flow','pump','burner','modulation']) }}
+{{ trend('Brenner und Pumpe · 24 Stunden',[('modulation','Modulation','orange'),('pump','Pumpe','teal')]) }}
+          - type: markdown
+            content: |-
+              {% raw %}{% set hot = states('{% endraw %}{{ e.boiler }}{% raw %}') %}
+              {% set cold = states('{% endraw %}{{ e.return_temp }}{% raw %}') %}
+              {% set unit = state_attr('{% endraw %}{{ e.boiler }}{% raw %}', 'unit_of_measurement') %}
+              {% set other = state_attr('{% endraw %}{{ e.return_temp }}{% raw %}', 'unit_of_measurement') %}
+              **Spreizung ≈** · {{ (((hot|float - cold|float) / (1.8 if unit == '°F' else 1))|round(1)) ~ ' K' if is_number(hot) and is_number(cold) and unit == other and unit in ['°F','°C'] else '—' }}{% endraw %}
+{{ group('Betriebsanalyse','chart-timeline-variant',['vito_hour','vito_day','vito_minutes','vito_cycling','starts','hours']) }}
+{{ trend('Brennerstarts · 7 Tage',[('starts','Brennerstarts','orange')],7,'day') }}
+{% if not compact %}
+{{ trend('Brennerlaufzeit · 7 Tage',[('hours','Brennerlaufzeit','blue')],7,'day') }}
+{% endif %}
+{{ group('Warmwasser','water',['tank','tank_target','charge','circ']) }}
   - title: Steuerung
     path: steuerung
     icon: mdi:tune
@@ -246,25 +396,21 @@ views:
           - type: conditional
 {{ gate() }}
             card:
-              type: entities
-              show_header_toggle: false
-              entities:
-{% for key in ['heat','dhw','set_mode','set_reduced','set_eco','set_party','set_slope','set_level'] %}
-                - {{ e[key] }}
+              type: vertical-stack
+              cards:
+                - type: thermostat
+                  entity: {{ e.heat }}
+                - type: entities
+                  show_header_toggle: false
+                  entities:
+{% for key in ['dhw','set_mode','set_reduced','set_eco','set_party','set_slope','set_level'] %}
+                    - {{ e[key] }}
 {% endfor %}
           - type: tile
             entity: {{ e.normal }}
           - type: tile
             entity: {{ e.tank_target }}
-  - title: Diagnose
-    path: diagnose
-    icon: mdi:stethoscope
-    type: sections
-    max_columns: 3
-    sections:
-{{ group('Optolink','lan-connect',['link','vito_quality','vito_errors','circuits','scheme']) }}
-{{ group('Fehlerspeicher','alert-circle-outline',['fault','error','vito_slot','read_error','vito_history']) }}
-{{ group('Verbrauch','meter-gas',['gas_enabled','gas_check','gas_button','today_power','vito_electric']) }}
+{% if dashboard_options.show_automations %}
   - title: Automationen
     path: automationen
     icon: mdi:robot-outline
@@ -295,9 +441,26 @@ views:
             icon_height: 32px
             tap_action:
               action: url
-              url_path: https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FBusinessDirt%2Fesphome-vitodens%2Fblob%2Fv3.1.0%2Fhome-assistant%2F{{ key }}.yaml
+              url_path: https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FBusinessDirt%2Fesphome-vitodens%2Fblob%2Fv4.0.0%2Fhome-assistant%2F{{ key }}.yaml
 {% endif %}
 {% if key == 'alerts' %}
+{% if dashboard_options.auto_entities %}
+          - type: custom:auto-entities
+            card:
+              type: entities
+              title: Aktive Meldungen
+              show_header_toggle: false
+            filter:
+              include:
+{% for sensor,ok in [('link','on'),('fault','off'),('vito_cycling','off')] %}
+                - entity_id: {{ e[sensor] }}
+                  not:
+                    state: "{{ ok }}"
+{% endfor %}
+            else:
+              type: markdown
+              content: '<ha-alert alert-type="success">Keine aktiven Meldungen</ha-alert>'
+{% else %}
           - type: markdown
             title: Aktive Meldungen
             content: |-
@@ -318,6 +481,7 @@ views:
               {% elif link == 'on' and (fault not in ['on','off'] or cycling not in ['on','off']) %}
               Status unvollständig
               {% endif %}{% endraw %}
+{% endif %}
 {% elif bindings.get('departure') and bindings.get('arrival') and bindings.get('snapshot') %}
           - type: markdown
             title: Urlaubsstatus
@@ -408,5 +572,34 @@ views:
 {% endfor %}
 {% endif %}
 {% endfor %}
+{% endif %}
+{% if dashboard_options.show_diagnostics %}
+  - title: Diagnose
+    path: diagnose
+    icon: mdi:stethoscope
+    type: sections
+    max_columns: 3
+    sections:
+{{ group('Optolink','lan-connect',['link','vito_quality','vito_errors','circuits','scheme']) }}
+{{ group('Fehlerspeicher','alert-circle-outline',['fault','error','vito_slot','read_error','vito_history']) }}
+{{ group('Verbrauch','meter-gas',['gas_enabled','gas_check','gas_button','today_power','vito_electric']) }}
+{% if dashboard_options.auto_entities %}
+{{ heading('Nicht erreichbar','lan-disconnect') }}
+          - type: custom:auto-entities
+            card:
+              type: entities
+              show_header_toggle: false
+            filter:
+              include:
+{% for item in e.values() %}
+                - entity_id: {{ item }}
+                  state: unavailable
+                  options: {type: simple-entity}
+{% endfor %}
+            else:
+              type: markdown
+              content: "Keine nicht verfügbaren Entitäten"
+{% endif %}
+{% endif %}
 {% endif %}
 {% endif %}

@@ -81,17 +81,63 @@ assert 'views:' not in render(overrides={'outside': 'sensor.other'})
 assert 'views:' not in render(overrides={'outside': link})
 print('Dashboard OK')
 names[outside] = 'Test ' + label('Außentemperatur')
-card = views[0]['cards'][0]
-assert card['type'] == 'custom:vitodens-overview'
-assert card['language'] == ('en' if suffix else 'de')
-assert card['entities']['outside'] == outside
+assert 'custom:' not in result
 assert result.count('blueprint_import') == 2
-assert all(v['type'] == 'sections' for v in views[1:])
+assert all(v['type'] == 'sections' for v in views)
+assert [v['path'] for v in views] == [
+    'uebersicht','statistik','betrieb','steuerung','automationen','diagnose']
+assert outside in [b['entity'] for b in views[0]['badges']]
+fault_id = next(k for k, v in names.items() if v.endswith(label('Brennerstörung')))
+
+
+def cards(view):
+    return [c for section in view['sections'] for c in section['cards']]
+
+
+def check_charts(layout, apex):
+    for view in layout:
+        for c in cards(view):
+            if c['type'] == 'custom:apexcharts-card':
+                assert apex and not c['apex_config']['chart']['animations']['enabled']
+                for line in c['series']:
+                    assert line['color'].startswith('var(--')
+                    cfg = line['statistics']
+                    assert cfg['type'] == ('mean' if cfg['period'] == '5minute' else 'change')
+                    assert c['update_interval'] == {'5minute':'5min','day':'15min','month':'1h'}[cfg['period']]
+            elif c['type'] == 'statistics-graph':
+                assert not apex and c['stat_types'] == (['mean'] if c['period']=='5minute' else ['change'])
+
+
+original = source
+for apex in (True, False):
+    for auto in (True, False):
+        for compact in (True, False):
+            source = original
+            for key, enabled in [('apexcharts',apex),('auto_entities',auto),('compact_mode',compact)]:
+                if enabled:
+                    source = source.replace(f"'{key}': false", f"'{key}': true")
+            output = render()
+            assert 'vitodens-overview' not in output and '[[[' not in output
+            assert 'history-graph' not in output and 'EVAL:' not in output
+            assert ('custom:apexcharts-card' in output) == apex
+            assert output.count('custom:auto-entities') == (2 if auto else 0)
+            layout = yaml.safe_load(output)['views']
+            check_charts(layout, apex)
+            assert sum(c['type'] in ('statistics-graph','custom:apexcharts-card')
+                       for c in cards(layout[0])) == (0 if compact else 1)
+            if apex:
+                assert any(c.get('stacked') for c in cards(layout[1]))
+            if auto:
+                diagnostic = cards(layout[-1])[-1]['filter']['include']
+                assert {row['entity_id'] for row in diagnostic} == set(names)
+source = original.replace("': true", "': false")
+assert [v['path'] for v in yaml.safe_load(render())['views']] == ['uebersicht','betrieb','steuerung']
+source = original
 gates = [c for section in views[3]['sections'] for c in section['cards'] if c['type']=='conditional']
 assert len(gates) == 2
 assert all(len(c['conditions']) == 2 and c['conditions'][0]['entity'] == link for c in gates)
 assert gates[0]['card']['tap_action']['confirmation']['text']
-source = source.replace('use_card = true','use_card = false').replace('bindings = {}',
+source = source.replace('bindings = {}',
     "bindings = {'alerts':'automation.a', 'holiday':'automation.b', 'arrival':'input_datetime.back'}")
 native = render()
 assert 'custom:' not in native and 'blueprint_import' not in native
@@ -104,7 +150,7 @@ source = source.replace("'arrival':'input_datetime.back'", """'arrival':'input_d
     'departure':'input_datetime.start', 'snapshot':'input_text.trip',
     'away_helper':'input_number.temp', 'return_button':'input_button.back'""")
 dash = yaml.safe_load(render())
-alerts, trip = dash['views'][-1]['sections']
+alerts, trip = dash['views'][-2]['sections']
 status = next(c['content'] for c in trip['cards'] if c.get('type')=='markdown' and 'title' in c)
 alert = next(c['content'] for c in alerts['cards'] if c.get('type')=='markdown' and 'title' in c)
 env.filters['timestamp_custom'] = lambda ts, fmt: datetime.fromtimestamp(ts).strftime(fmt)
@@ -123,8 +169,34 @@ assert label('Änderung unbestätigt') in live(status)
 assert 'warning' in live(alert)
 data[link]='on'
 assert 'success' in live(alert)
-data[card['entities']['fault']]='on'
+data[fault_id]='on'
 assert 'alert-type="error"' in live(alert) and 'success' not in live(alert)
 action = next(c['tap_action'] for c in trip['cards'] if c['type']=='button')
 assert action['perform_action']=='input_button.press' and action['confirmation']['text']
 assert action['target']['entity_id']=='input_button.back'
+
+# Live calculations must tolerate unavailable states and incompatible units.
+def calculation(view):
+    return next(c['content'] for c in cards(view) if c['type']=='markdown')
+
+
+def evaluate(template, values, units):
+    return env.from_string(template).render(
+        states=lambda k: values.get(k,'unavailable'),
+        state_attr=lambda k,attr: units.get(k),
+        is_number=lambda v: v != 'unavailable').strip()
+
+
+gas = calculation(views[1])
+spread = calculation(views[2])
+for tpl, measures, units, expected in [
+    (gas, (27, 5), ('kWh','kWh'), '15.6 %'),
+    (gas, (0, 0), ('kWh','kWh'), '—'),
+    (gas, (20, 200), ('kWh','Wh'), '—'),
+    (spread, (42, 34), ('°C','°C'), '8.0 K'),
+    (spread, (86, 68), ('°F','°F'), '10.0 K'),
+    (spread, (42, 34), ('°C','°F'), '—')]:
+    keys = re.findall(r"states\('([^']+)'\)", tpl)
+    assert len(keys) == 2
+    assert evaluate(tpl,dict(zip(keys,measures)),dict(zip(keys,units))).endswith(expected)
+    assert evaluate(tpl,{},{}).endswith('—')

@@ -32,7 +32,7 @@ For a node already configured with Wi-Fi, API, OTA, USB and board settings, merg
 
 ```yaml
 substitutions:
-  vitodens_version: v3.1.0
+  vitodens_version: v4.0.0
   vito_cycle_threshold: "6"
 
 packages:
@@ -51,9 +51,9 @@ external_components:
 
 ## Updating and rolling back
 
-**Already running v2.8.0 or v3.0.0?** Keep the firmware, entity IDs and Energy settings. The v3.0.0 dashboard JavaScript and alerts blueprint can stay in place. Upgrade the [holiday automation](#holiday-setback) and regenerate the dashboard for the new controls. Follow the [dashboard steps](#home-assistant-dashboard) below. Keep your existing dashboard until you have tested the new one. Do not duplicate an existing holiday automation.
+**Upgrading from v3.1.0?** Keep the ESP firmware, blueprints, helpers, IDs and Energy settings. Copy the existing `bindings`, `anchor` and `overrides` values into the new generator. Save a copy of the old dashboard first. Test the new dashboard alongside it before removing the old resource. Older v2.8 and v3.0 installations can also use this dashboard. Follow the [holiday instructions](#holiday-setback) if you want the optional v3.1 planner.
 
-Back up the node YAML and Home Assistant. For a v2.7.0 Git installation, change only `vitodens_version` to `v3.1.0`, then validate and select **Install → Wirelessly**. Before updating, record the entity IDs of the electricity and three gas counters. The new firmware omits the day suffix and removes previous-day readings. ESPHome may expose the renamed sensors as new entities. Verify the four energy mappings and any automations after reconnecting. Keep old statistics and avoid configuring old and new sources for the same consumption. Regenerate the dashboard using the matching template.
+Back up the node YAML and Home Assistant. For a v2.7.0 Git installation, change only `vitodens_version` to `v4.0.0`, then validate and select **Install → Wirelessly**. Before updating, record the entity IDs of the electricity and three gas counters. The new firmware omits the day suffix and removes previous-day readings. ESPHome may expose the renamed sensors as new entities. Verify the four energy mappings and any automations after reconnecting. Keep old statistics and avoid configuring old and new sources for the same consumption. Regenerate the dashboard using the matching template.
 
 To roll back, restore the previous package path and [release tag](https://github.com/BusinessDirt/esphome-vitodens/releases). A firmware rollback does not reverse settings already written to the boiler.
 
@@ -61,22 +61,33 @@ Switching languages can change entity IDs and statistics associations. Check scr
 
 ## Home Assistant dashboard
 
-![Vitodens overview with simulated readings](docs/preview.png)
+![Dark overview using ApexCharts](docs/preview.png)
 
-[Mobile preview](docs/mobile.png) · Screenshots use simulated data and representative icons.
+[Native light theme](docs/native.png) · [Mobile layout](docs/mobile.png) · [Performance checks](docs/performance.md)
 
-The six views cover live operation, consumption and statistics, heating trends, controls, diagnostics and automations. The overview reads the last 24 hours from Home Assistant history every five minutes while open. Tap a value for its entity details. The arcs use a 0–100 °C scale. The other views use standard cards. Recorder history and long-term statistics must be enabled for the relevant sensors.
+The six Sections views cover live operation, energy, heating trends, controls, automations and diagnostics. The generator produces ordinary dashboard YAML. The default profile uses only built-in Home Assistant cards. It inherits the selected theme. The optional HACS cards load their own frontend code. No project JavaScript file, custom CSS or JavaScript expressions are required.
 
 ### Install the dashboard
 
-1. Save [esphome-vitodens.js](https://raw.githubusercontent.com/BusinessDirt/esphome-vitodens/v3.1.0/dist/esphome-vitodens.js) as `/config/www/esphome-vitodens.js`. If you just created `www`, restart Home Assistant. Alternatively, skip steps 1 and 2 and set `use_card = false` in the generator for a native overview.
-2. In your profile enable advanced mode. Under **Settings → Dashboards → ⋮ → Resources** add `/local/esphome-vitodens.js?v=3.0.0` as a **JavaScript module**. Refresh the browser. When upgrading, replace the file and update the resource query string. No HACS packages are required.
-3. Paste the raw [German](home-assistant/dashboard.jinja) or [English](home-assistant/dashboard-en.jinja) generator into **Developer tools → Template**. Match the firmware language. Copy the rendered YAML starting with `title: Vitodens`.
-4. Create an empty dashboard under **Settings → Dashboards**. Open **Edit dashboard → ⋮ → Raw configuration editor**, paste the result and save. Check the live link and compare the daily readings with the boiler. Monthly charts show recorded changes only.
+1. Open the raw [German](home-assistant/dashboard.jinja) or [English](home-assistant/dashboard-en.jinja) generator to match the ESPHome package language. Paste it into **Developer tools → Template**. Set your existing [bindings](#connect-automations) and the desired options at the top.
+2. Keep the defaults for native cards. To enable either optional integration, first install its dashboard resource via HACS and refresh all clients. Use [ApexCharts Card](https://github.com/RomRider/apexcharts-card) v3.0.0 for the enhanced charts and [Auto-Entities](https://github.com/thomasloven/lovelace-auto-entities) v1.16.1 for dynamic lists. Each option works independently.
+3. Copy the rendered result starting with `title: Vitodens`. Create an empty dashboard under **Settings → Dashboards**. Open **Edit dashboard → ⋮ → Raw configuration editor**, paste the result and save. Check the link, sensor names, heating limits, alerts and helper bindings before using any controls.
+4. After retiring all v3 dashboards that use `custom:vitodens-overview`, remove the old `/local/esphome-vitodens.js` entry from **Dashboards → Resources**. Keep it if you still need a rollback. A v3 dashboard remains available in the [v3.1.0 release](https://github.com/BusinessDirt/esphome-vitodens/tree/v3.1.0).
+
+| Generator option | Default | Effect |
+| --- | --- | --- |
+| `apexcharts` | `false` | Replace native statistics graphs with ApexCharts, including stacked gas bars and theme palette colors. |
+| `auto_entities` | `false` | Populate the alert list and list unavailable boiler entities in Diagnostics. The native alert summary works without HACS. |
+| `compact_mode` | `false` | Remove the overview chart and gauges, shorten the detail pages and keep temperature history in Heating. |
+| `show_energy` | `true` | Include 14-day energy trends, daily and monthly changes. The full view also compares two 168-hour windows of gas use and mean outdoor temperature. |
+| `show_automations` | `true` | Include the trip planner and alerts view. Hiding this view leaves automations running. |
+| `show_diagnostics` | `true` | Include diagnostics, fault history and manual meter checks. |
+
+Enable Recorder and statistics for the displayed sensors. The overview chart reads five-minute averages, while tiles display current readings. Day and month changes can differ from the live boiler counters during the first day or a recording gap. Temperature spread is reported in kelvin for matching °C or °F inputs. Native graph colors follow the frontend palette. Always check color contrast in third-party themes.
 
 ### Connect automations
 
-In the Automations view use the import buttons, review the blueprint and create one automation per desired function. The [holiday setup](#holiday-setback) needs helpers and intentionally changes a target. For alerts select the Optolink connection, burner fault and frequent cycling binary sensors of the same installation. Choose German or English. [Import alerts directly](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FBusinessDirt%2Fesphome-vitodens%2Fblob%2Fv3.1.0%2Fhome-assistant%2Falerts.yaml) or use the [YAML](home-assistant/alerts.yaml).
+In the Automations view use the import buttons, review the blueprint and create one automation per desired function. The [holiday setup](#holiday-setback) needs helpers and intentionally changes a target. For alerts select the Optolink connection, burner fault and frequent cycling binary sensors of the same installation. Choose German or English. [Import alerts directly](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FBusinessDirt%2Fesphome-vitodens%2Fblob%2Fv4.0.0%2Fhome-assistant%2Falerts.yaml) or use the [YAML](home-assistant/alerts.yaml).
 
 Alerts create local persistent notifications after three minutes of lost communication or when a connected boiler reports a fault or frequent cycling. Recovery dismisses the relevant notice. Startup and reconnect reconcile local notices. Optional actions run on new alert events and can use `{{ message }}`. Leave them empty for local notifications only. These automations depend on Home Assistant being online.
 
@@ -132,7 +143,7 @@ The [optional Home Assistant blueprint](home-assistant/holiday.yaml) temporarily
 
 1. Upgrade between trips. Keep your existing departure and return helpers (both date and time) and a dedicated text helper (at least 64 characters, no initial value). For a new installation create them, leave the text empty and set both dates equal until ready. Check that the schedule cannot start while you configure it.
 2. For the new controls add the [optional helper package](home-assistant/holiday-helpers.yaml). If using `homeassistant.packages: !include_dir_named packages`, save it under `/config/packages/vitodens_holiday.yaml`. Alternatively add the two helper definitions under their respective top-level keys in configuration.yaml. Avoid duplicate keys. Check configuration and restart Home Assistant. Set the number helper to the desired whole °C **before connecting it**. A new helper may start at its minimum of 12 °C. The button must be dedicated to this boiler.
-3. [Import the blueprint](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FBusinessDirt%2Fesphome-vitodens%2Fblob%2Fv3.1.0%2Fhome-assistant%2Fholiday.yaml) or update the existing holiday blueprint **at the same path**. Back up the original first. Keep only one automation per boiler. Choose the three original helpers, the climate entity, the write switch and the fixed target. The optional helper overrides the fixed value. If configured but unavailable or invalid, it blocks new departures. Existing trips can still return.
+3. [Import the blueprint](https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FBusinessDirt%2Fesphome-vitodens%2Fblob%2Fv4.0.0%2Fhome-assistant%2Fholiday.yaml) or update the existing holiday blueprint **at the same path**. Back up the original first. Keep only one automation per boiler. Choose the three original helpers, the climate entity, the write switch and the fixed target. The optional helper overrides the fixed value. If configured but unavailable or invalid, it blocks new departures. Existing trips can still return.
 4. In an existing YAML automation keep the ID, path and original inputs. Add the two lines below under `use_blueprint.input`. Reload automations after updating both the file and inputs. For UI automations select the corresponding helpers in the blueprint editor.
 
 ```yaml
@@ -174,7 +185,7 @@ The [optional Home Assistant blueprint](home-assistant/holiday.yaml) temporarily
 
 ## Development
 
-Use Python 3.12, Git, Node.js, OpenSSL and g++. Install `requirements.txt` in a virtual environment and run `bash tests/check.sh`. The suite simulates P300 traffic, tests the dashboard generators and both automation blueprints, and builds both firmware languages against a temporary Git repository. The English files are generated from German sources and [the translation table](tools/en.json) using `python tools/translate.py`.
+Use Python 3.12, Git, OpenSSL and g++. Install `requirements.txt` in a virtual environment and run `bash tests/check.sh`. The suite simulates P300 traffic, tests the dashboard generators and both automation blueprints, and builds both firmware languages against a temporary Git repository. The English files are generated from German sources and [the translation table](tools/en.json) using `python tools/translate.py`.
 
 Hardware evidence covers basic readings, the normal room target, daily gas totals, a Monday HC1 schedule response and two electricity readings consistent with the rounded boiler display. Schedule writes, fault records, automatic electricity polling and the holiday automation still require on-site verification. No CI test operates a real boiler.
 

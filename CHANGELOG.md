@@ -1,5 +1,12 @@
 # Changelog
 
+## v4.0.0
+
+- Replace the project-specific frontend module with native Sections, entity badges, tiles, gauges, a gated thermostat and recorder statistics. Keep the existing view paths and preserve holiday and write-lock behavior.
+- Add independent ApexCharts and Auto-Entities options, a compact layout and optional views in both languages. Limit dynamic lists to the selected boiler.
+- Show a gas breakdown, a rolling comparison with outdoor temperature, temperature spread and burner trends.
+- **Migration** — Generate new YAML with the [dashboard instructions](README.md#home-assistant-dashboard). Replace the old `use_card` setting with `dashboard_options`. The legacy resource is only needed by older dashboards. No firmware, blueprint or Energy migration is needed from v3.1.0.
+
 ## v3.1.0
 
 - Plan a trip from the German or English dashboard, see a live countdown and review active alerts. The existing JavaScript resource and ESPHome firmware are unchanged.
