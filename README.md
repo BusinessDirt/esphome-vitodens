@@ -4,7 +4,7 @@ Monitor and control a Viessmann Vitodens boiler locally in Home Assistant. An ES
 
 **Supported system** — Vitodens 300-W B3HB with Vitotronic 200 HO2B, controller ID `0x20CB`, layout `00:2`, one unmixed heating circuit and a hot water cylinder. Check the layout as well as the controller ID.
 
-[Installation](#installation) · [Dashboard](#home-assistant-dashboard) · [Controls](docs/controls.md) · [Automations](docs/automations.md) · [Energy](docs/energy.md) · [Changelog](CHANGELOG.md)
+[Installation](#installation) · [Dashboard](#home-assistant-dashboard) · [Controls](docs/controls.md) · [Automations](docs/automations.md) · [Energy](docs/energy.md) · [Firmware API](https://businessdirt.github.io/esphome-vitodens/) · [Changelog](CHANGELOG.md)
 
 ![Dashboard overview with ApexCharts](docs/preview.png)
 

@@ -4,6 +4,8 @@ Use Python 3.12, Git, OpenSSL and g++. Install `requirements.txt` in a virtual e
 
 ## Firmware API documentation
 
+The [documentation workflow](../.github/workflows/docs.yml) checks relevant pull requests and publishes the [firmware API](https://businessdirt.github.io/esphome-vitodens/) after changes to C/C++ sources, the Doxygen setup, the API entry page or `VERSION` reach `main`. To republish manually, select **Actions → Firmware API documentation → Run workflow → main**. Other branches only run the build. Publishing documentation does not create a firmware release.
+
 Install Doxygen (tested with 1.18.0). Run `./scripts/doxygen.sh` and open
 `build/doxygen/html/index.html` in a browser. The [entry page](api.md)
 links to the controller, ESPHome adapter, schedules and measurements.

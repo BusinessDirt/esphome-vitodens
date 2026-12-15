@@ -1,0 +1,79 @@
+name: Firmware API documentation
+
+on:
+  pull_request:
+    paths:
+      - 'src/**/*.h'
+      - 'src/**/*.hpp'
+      - 'src/**/*.hh'
+      - 'src/**/*.hxx'
+      - 'src/**/*.c'
+      - 'src/**/*.cc'
+      - 'src/**/*.cpp'
+      - 'src/**/*.cxx'
+      - 'scripts/doxygen.sh'
+      - 'Doxyfile'
+      - 'docs/api.md'
+      - 'VERSION'
+      - '.github/workflows/docs.yml'
+  push:
+    branches: [main]
+    paths:
+      - 'src/**/*.h'
+      - 'src/**/*.hpp'
+      - 'src/**/*.hh'
+      - 'src/**/*.hxx'
+      - 'src/**/*.c'
+      - 'src/**/*.cc'
+      - 'src/**/*.cpp'
+      - 'src/**/*.cxx'
+      - 'scripts/doxygen.sh'
+      - 'Doxyfile'
+      - 'docs/api.md'
+      - 'VERSION'
+      - '.github/workflows/docs.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install Doxygen
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y --no-install-recommends doxygen
+      - name: Check documentation and build the public reference
+        run: |
+          ./scripts/doxygen.sh --check --quiet
+          ./scripts/doxygen.sh --quiet
+          test -s build/doxygen/html/index.html
+      - uses: actions/upload-pages-artifact@v5
+        if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request'
+        with:
+          path: build/doxygen/html
+
+  deploy:
+    needs: build
+    if: github.ref == 'refs/heads/main' && github.event_name != 'pull_request' && github.repository == 'BusinessDirt/esphome-vitodens'
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      pages: write
+      id-token: write
+    concurrency:
+      group: github-pages
+      cancel-in-progress: false
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    steps:
+      - name: Publish API reference
+        id: deployment
+        uses: actions/deploy-pages@v5
