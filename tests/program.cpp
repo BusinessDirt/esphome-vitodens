@@ -57,7 +57,9 @@ int main()
 		assert(b.tx.size() == 8 && b.tx[3] == 1 && b.tx[5] == 8);
 		b.block(scenario == 6 ? old : target);
 		assert(!b.r.unlocked() && b.writes == 1);
-		assert(strstr(b.r.notification(), scenario == 6 ? "weicht" : "bestätigt"));
+		const auto* expected = scenario == 6 ? i18n::status_readback_mismatch
+											 : i18n::status_readback_confirmed_locked;
+		assert(strstr(b.r.notification(), expected));
 	}
 	Bench b;
 	b.start();
@@ -71,7 +73,9 @@ int main()
 	assert(b.tx[4] == 0x92 && b.tx[5] == 0x68);
 	b.block({42, 0, 0, 0});
 	assert(b.writes == 0 && b.r.payload()[0] == 42);
-	english = true;
-	assert(!strcmp(mode_name(2), "Heating and hot water"));
+	assert(!strcmp(mode_name(0), i18n::mode_standby));
+	assert(!strcmp(mode_name(1), i18n::mode_dhw));
+	assert(mode_name(3) == nullptr);
+	assert(!strcmp(mode_name(2), i18n::mode_heating_dhw));
 	puts("PASS: block reads, draft parser, stale state, locking, verification and timeout");
 }

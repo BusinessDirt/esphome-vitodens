@@ -6,15 +6,10 @@
 #include "analysis.h"
 #include "program.h"
 
+#include "i18n.h"
+
 namespace vitodens
 {
-	inline bool english = false;
-
-	inline const char* tr(const char* de, const char* en)
-	{
-		return english ? en : de;
-	}
-
 	// Estimate water-side heat only. Never count a disconnected interval.
 	struct HeatEstimate
 	{
@@ -162,20 +157,19 @@ namespace vitodens
 		{
 		case 1:
 		case 2:
-			return tr("1 Heizkreis | HK1 (A1)", "1 heating circuit | HC1 (A1)");
+			return i18n::status_layout_hc1;
 		case 3:
 		case 4:
-			return tr("1 Heizkreis | HK2 (M2)", "1 heating circuit | HC2 (M2)");
+			return i18n::status_layout_hc2;
 		case 5:
 		case 6:
-			return tr("2 Heizkreise | HK1 (A1) + HK2 (M2)", "2 heating circuits | HC1 (A1) + HC2 (M2)");
+			return i18n::status_layout_hc1_hc2;
 		case 7:
 		case 8:
-			return tr("2 Heizkreise | HK2 (M2) + HK3 (M3)", "2 heating circuits | HC2 (M2) + HC3 (M3)");
+			return i18n::status_layout_hc2_hc3;
 		case 9:
 		case 10:
-			return tr("3 Heizkreise | HK1 (A1) + HK2 (M2) + HK3 (M3)",
-					  "3 heating circuits | HC1 (A1) + HC2 (M2) + HC3 (M3)");
+			return i18n::status_layout_hc1_hc2_hc3;
 		default:
 			return nullptr;
 		}
@@ -204,11 +198,11 @@ namespace vitodens
 		switch (code)
 		{
 		case 0:
-			return tr("Abschaltbetrieb", "Standby");
+			return i18n::mode_standby;
 		case 1:
-			return tr("Nur Warmwasser", "Hot water only");
+			return i18n::mode_dhw;
 		case 2:
-			return tr("Heizen und Warmwasser", "Heating and hot water");
+			return i18n::mode_heating_dhw;
 		default:
 			return nullptr;
 		}
@@ -343,17 +337,17 @@ namespace vitodens
 				extra.snapshot = 0;
 				if (extra.writing())
 					armed = false;
-				note(tr("Ungültiges Zeitprogramm", "Invalid schedule"));
+				note(i18n::status_invalid_schedule);
 			}
 			else if (extra.task == Task::compare)
 			{
 				if (memcmp(actual.bytes, extra.before.bytes, 8))
 				{
 					armed = false;
-					note(tr("Zeitprogramm geändert, erneut lesen", "Schedule changed, read again"));
+					note(i18n::status_schedule_changed_read_again);
 				}
 				else if (!memcmp(actual.bytes, extra.desired.bytes, 8))
-					note(tr("Bereits eingestellt", "Already set"));
+					note(i18n::status_already_set);
 				else
 				{
 					extra.task = Task::send;
@@ -367,9 +361,8 @@ namespace vitodens
 				{
 					armed = false;
 					note(!memcmp(actual.bytes, extra.desired.bytes, 8)
-							 ? tr("Rücklesung bestätigt, gesperrt", "Readback confirmed, locked")
-							 : tr("Rücklesung weicht ab. Anzeige prüfen. Gesperrt",
-								  "Readback mismatch. Check display. Locked"));
+							 ? i18n::status_readback_confirmed_locked
+							 : i18n::status_readback_mismatch);
 				}
 				extra.snapshot = extra.address;
 				extra.before = actual;
@@ -487,7 +480,7 @@ namespace vitodens
 				return false;
 			extra.task = Task::compare;
 			extra.desired = desired;
-			note(tr("Prüfe aktuellen Wert", "Checking current value"));
+			note(i18n::status_checking_current_value);
 			return true;
 		}
 
@@ -496,7 +489,7 @@ namespace vitodens
 			if (!dirty)
 				return nullptr;
 			dirty = false;
-			return *status_ ? status_ : tr("Schreibzugriff gesperrt", "Writes locked");
+			return *status_ ? status_ : i18n::status_writes_locked;
 		}
 
 		bool unlocked() const
@@ -516,11 +509,11 @@ namespace vitodens
 				extra.task = Task::idle;
 			if (in_flight() || extra.committed())
 			{
-				note(tr("Gesperrt, Rücklesung läuft", "Locked, verifying"), target);
+				note(i18n::status_locked_verifying, target);
 				return;
 			}
 			job = Job::none;
-			note(tr("Schreibzugriff gesperrt", "Writes locked"));
+			note(i18n::status_writes_locked);
 		}
 
 		uint32_t gas_value() const
@@ -542,13 +535,12 @@ namespace vitodens
 				return false;
 			if (!ready(now) || job != Job::none)
 			{
-				note(tr("Freigabe abgelehnt: Verbindung, Schema oder Auftrag prüfen",
-						"Unlock rejected. Check link, layout and pending requests"));
+				note(i18n::status_unlock_rejected);
 				return false;
 			}
 			armed = true;
 			opened = now;
-			note(tr("Freigegeben für 5 Minuten", "Unlocked for 5 minutes"));
+			note(i18n::status_unlocked_for_5_minutes);
 			return true;
 		}
 
@@ -556,24 +548,24 @@ namespace vitodens
 		{
 			if (job != Job::none || extra.busy())
 			{
-				note(tr("Abgelehnt: Auftrag läuft bereits", "Rejected. Request in progress"));
+				note(i18n::status_rejected_request_in_progress);
 				return false;
 			}
 			if (!armed || !ready(now) || uint32_t(now - opened) >= 300000)
 			{
 				armed = false;
-				note(tr("Abgelehnt: Schreibzugriff gesperrt", "Rejected. Writes locked"));
+				note(i18n::status_rejected_writes_locked);
 				return false;
 			}
 			if (!encode(i, v, wanted))
 			{
-				note(tr("Abgelehnt: Wert oder Register ungültig", "Rejected. Invalid value or register"));
+				note(i18n::status_rejected_invalid_value_or_register);
 				return false;
 			}
 			target = i;
 			ordered = now;
 			job = Job::queued;
-			note(tr("Prüfe aktuellen Wert", "Checking current value"), target);
+			note(i18n::status_checking_current_value, target);
 			return true;
 		}
 
@@ -584,15 +576,14 @@ namespace vitodens
 			if (armed && (uint32_t(now - opened) >= 300000 || !ready(now)))
 				lock();
 			if (job != Job::none && !in_flight() && uint32_t(now - ordered) > 4000)
-				stop_job(tr("Auftrag abgelaufen", "Request expired"));
+				stop_job(i18n::status_request_expired);
 			if (extra.writing() && !extra.committed() && now - extra.started > 4000)
 				lock();
 			auto lost = [&](const char* why)
 			{
 				++errors;
 				if (extra.committed())
-					stop_job(tr("Ergebnis unklar. Anzeige prüfen. Gesperrt",
-								"Unknown result. Check display. Locked"));
+					stop_job(i18n::status_result_uncertain);
 				if (phase == Phase::receive && index == count && extra.address == 0x9268)
 					electricity_paused = true;
 				extra = Extra{};
@@ -600,10 +591,9 @@ namespace vitodens
 				connected = false;
 				schedule.disconnect();
 				if (in_flight())
-					stop_job(tr("Ergebnis unklar. Anzeige prüfen. Gesperrt",
-								"Unknown result. Check display. Locked"));
+					stop_job(i18n::status_result_uncertain);
 				else if (armed || job != Job::none)
-					stop_job(tr("Verbindung unterbrochen. Gesperrt", "Disconnected. Locked"));
+					stop_job(i18n::status_disconnected_locked);
 				if (phase == Phase::receive && index != 0 && index < count)
 				{
 					if (index < gas_start)
@@ -646,14 +636,14 @@ namespace vitodens
 					const unsigned total = buf[1] + 3u;
 					if (total < 4 || total > sizeof(buf))
 					{
-						lost(tr("Rahmenlänge", "Frame length"));
+						lost(i18n::status_frame_length);
 						return;
 					}
 					if (used < total)
 						continue;
 					if (sum(buf, total) != buf[total - 1])
 					{
-						lost(tr("Prüfsumme", "Checksum"));
+						lost(i18n::status_checksum);
 						return;
 					}
 					port.write_byte(6);
@@ -664,7 +654,7 @@ namespace vitodens
 						if (total != (ack ? 8u : 8u + extra.length) || buf[2] != 1 || buf[3] != (ack ? 2 : 1) ||
 							buf[4] * 256 + buf[5] != extra.address || buf[6] != extra.length)
 						{
-							lost(tr("Unerwartete Antwort", "Unexpected response"));
+							lost(i18n::status_unexpected_response);
 							return;
 						}
 						++success;
@@ -691,7 +681,7 @@ namespace vitodens
 						if (total != 8 || buf[2] != 1 || buf[3] != 2 || (buf[4] * 256 + buf[5]) != p.address ||
 							buf[6] != 1)
 						{
-							lost(tr("Ungültige Schreibantwort", "Invalid write response"));
+							lost(i18n::status_invalid_write_response);
 							return;
 						}
 						++success;
@@ -702,7 +692,7 @@ namespace vitodens
 					if (total != 8u + p.bytes || buf[2] != 1 || buf[3] != 1 ||
 						(buf[4] * 256 + buf[5]) != p.address || buf[6] != p.bytes)
 					{
-						lost(tr("Unerwartete Antwort", "Unexpected response"));
+						lost(i18n::status_unexpected_response);
 						return;
 					}
 					++success;
@@ -710,13 +700,13 @@ namespace vitodens
 					{
 						if (buf[7] != 0x20 || buf[8] != 0xCB)
 						{
-							report(0, NAN, tr("Kennung ungleich 20CB", "Controller ID differs from 20CB"));
+							report(0, NAN, i18n::status_controller_id_differs_from_20cb);
 							wait(Phase::rest, now, 60000);
 							return;
 						}
 						connected = true;
 						last_good = now;
-						report(0, 0x20CB, tr("P300 bereit", "P300 ready"));
+						report(0, 0x20CB, i18n::status_p300_ready);
 					}
 					else
 					{
@@ -738,7 +728,7 @@ namespace vitodens
 						else
 							schedule.finish(index, now, val >= p.low && val <= p.high, raw & 255u);
 						if (val < p.low || val > p.high)
-							report(index, NAN, tr("Wert außerhalb des Bereichs", "Value out of range"));
+							report(index, NAN, i18n::status_value_out_of_range);
 						else
 							report(index, val, "OK");
 						if (index >= schema && index < gas_start && !schedule.hk1() && armed)
@@ -747,11 +737,11 @@ namespace vitodens
 						{
 							uint8_t old = 0;
 							if (index != target || !encode(index, val, old))
-								stop_job(tr("Ausgangswert außerhalb der Freigabe", "Original value out of range"));
+								stop_job(i18n::status_original_value_out_of_range);
 							else if (old == wanted)
 							{
 								job = Job::none;
-								note(tr("Bereits eingestellt", "Already set"), target);
+								note(i18n::status_already_set, target);
 							}
 							else
 								job = Job::send;
@@ -761,13 +751,12 @@ namespace vitodens
 							if (index == target && raw == wanted)
 							{
 								job = Job::none;
-								note(armed ? tr("Rücklesung bestätigt", "Readback confirmed")
-										   : tr("Rücklesung bestätigt, gesperrt", "Readback confirmed, locked"),
+								note(armed ? i18n::status_readback_confirmed
+										   : i18n::status_readback_confirmed_locked,
 									 target);
 							}
 							else
-								stop_job(tr("Rücklesung weicht ab. Anzeige prüfen. Gesperrt",
-											"Readback mismatch. Check display. Locked"));
+								stop_job(i18n::status_readback_mismatch);
 						}
 					}
 					index = schema;
@@ -826,7 +815,7 @@ namespace vitodens
 						w[8] = sum(w, 9);
 						index = target;
 						job = Job::sent;
-						note(tr("Gesendet, warte auf Bestätigung", "Sent, waiting for confirmation"), target);
+						note(i18n::status_sent_waiting_for_confirmation, target);
 						port.write_array(w, 9);
 						wait(Phase::receive, now, 1800);
 						return;
@@ -863,7 +852,7 @@ namespace vitodens
 				wait(Phase::receive, now, 1800);
 			}
 			else
-				lost(tr("Zeitüberschreitung", "Timeout"));
+				lost(i18n::status_timeout);
 		}
 	};
 } // namespace vitodens

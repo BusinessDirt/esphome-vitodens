@@ -27,7 +27,7 @@ int main()
 		b.step(600);
 		assert(b.tx.size() == 8 && b.tx[3] == 1);
 		b.reply(after[i - 12]);
-		assert(b.r.unlocked() && strstr(b.r.notification(), "bestätigt"));
+		assert(b.r.unlocked() && strstr(b.r.notification(), i18n::status_readback_confirmed));
 		b.prepare(i, desired[i - 12], after[i - 12]);
 		b.step(200);
 		assert(b.writes == 1);
@@ -72,7 +72,7 @@ int main()
 		assert(!b.r.unlocked());
 		if (fault == 2 || fault == 3)
 		{
-			assert(strstr(b.r.notification(), "unklar"));
+			assert(strstr(b.r.notification(), i18n::status_result_uncertain));
 			b.step(5000);
 			b.step(2050, {5});
 			b.step(20, {6});
