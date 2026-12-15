@@ -11,3 +11,5 @@ secrets.yml
 __pycache__/
 *.pyc
 /local/
+
+/build/doxygen/
