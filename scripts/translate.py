@@ -150,6 +150,9 @@ def package(locale, data):
 
 
 def artifacts(languages):
+    version = (SRC.parent / "VERSION").read_text(encoding="utf-8").strip()
+    if not re.fullmatch(r"v[0-9]+\.[0-9]+\.[0-9]+", version):
+        raise ValueError(f"Invalid release version: {version}")
     yield HEADER, header(languages)
     # Leave HA's own expressions, blocks and comments intact for the second pass.
     env = Environment(
@@ -169,6 +172,7 @@ def artifacts(languages):
         for name in env.list_templates(extensions=["jinja"]):
             rendered = env.get_template(name).render(
                 locale=locale,
+                version=version,
                 text=data.__getitem__,
                 quote=lambda key: literal(data[key]),
                 aliases=lambda key: literal(

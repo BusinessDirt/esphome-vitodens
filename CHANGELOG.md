@@ -1,5 +1,12 @@
 # Changelog
 
+## v5.0.0
+
+- **Breaking change:** The two standalone ESPHome packages have been removed. Load `src/packages/generated/<language>.yaml` and `src/packages/core.yaml` together, with external components from `src/components`.
+- Choose the dashboard language independently of the firmware. German and English firmware retain their existing entity names. Select options and controller messages use the firmware language.
+- Find localized dashboard generators, automation blueprints and holiday helpers in `src/home-assistant/generated/<language>/`.
+- Add languages through validated JSON catalogs. CI discovers the catalogs and tests each language separately.
+
 ## v4.1.1
 
 - Place the three Heating charts above their readings. The ApexCharts profile combines seven days of burner starts (left axis) and runtime in hours (right axis) as side-by-side columns. Native charts keep separate scales in separate cards.

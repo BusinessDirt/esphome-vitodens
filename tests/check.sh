@@ -39,12 +39,12 @@ git -C "$tmp/fixture" init -q
 git -C "$tmp/fixture" add src/components src/packages
 git -C "$tmp/fixture" -c user.name=CI -c user.email=ci@example.invalid commit -qm fixture
 git -C "$tmp/fixture" tag "$version"
-sed "s/^  vitodens_ref: .*/  vitodens_ref: $version/" docs/examples/esp32-s3.yaml > "$tmp/device.yaml"
+grep -Fxq "  vitodens_ref: $version" docs/examples/esp32-s3.yaml
 printf 'wifi_ssid: test-only\nwifi_password: "%s"\nvitodens_api_key: "%s"\n' "$(openssl rand -hex 16)" "$(openssl rand -base64 32)" > "$tmp/secrets.yaml"
 export GIT_CONFIG_COUNT=2 GIT_CONFIG_KEY_0="url.file://$tmp/fixture.insteadOf" GIT_CONFIG_VALUE_0=https://github.com/BusinessDirt/esphome-vitodens
 export GIT_CONFIG_KEY_1=protocol.file.allow GIT_CONFIG_VALUE_1=always
 for locale in "${locales[@]}"; do
-  sed "s/^  vitodens_language: .*/  vitodens_language: \"$locale\"/" "$tmp/device.yaml" > "$tmp/device-$locale.yaml"
+  sed "s/^  vitodens_language: .*/  vitodens_language: \"$locale\"/" docs/examples/esp32-s3.yaml > "$tmp/device-$locale.yaml"
   esphome config "$tmp/device-$locale.yaml" >/dev/null
   esphome compile "$tmp/device-$locale.yaml"
 done
