@@ -19,3 +19,7 @@ Use a code such as `fr` or `pt-BR`. Keep the keys from `en.json`, placeholder na
 The generator writes [ESPHome substitutions](../src/packages/generated), a [compile-time header](../src/components/vitodens/i18n.h), and [Home Assistant files](../src/home-assistant/generated). Only the selected firmware language is compiled. Edit the [templates](../src/home-assistant/templates) for shared dashboard or automation changes. Use `[[ quote('dashboard.overview') ]]` for YAML and Jinja string literals and `[[ text('dashboard.overview') ]]` for plain Markdown. Home Assistant evaluates the remaining Jinja expressions.
 
 Dashboard import links use the tag from `VERSION`. Run the generator after changing the version and pin the same ref in the device example.
+
+## Publishing a release
+
+After merging the version change, sync your local `main` with GitHub and run `./scripts/release.sh` from a clean checkout. Authenticate with `gh auth login` first. The script checks `VERSION`, the remote commit and the release tag before dispatching [CI](https://github.com/BusinessDirt/esphome-vitodens/actions/workflows/ci.yml). GitHub Actions creates the tag and release once all language jobs pass.
