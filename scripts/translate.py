@@ -111,12 +111,19 @@ def literal(value):
 def header(languages):
     lines = [
         "// " + NOTICE.rstrip(),
+        "/**",
+        " * @file",
+        " * @brief Compile-time translations for controller messages and operating modes.",
+        " * @details The ESPHome component selects one catalog with a VITO_LANG_ macro.",
+        " * Edit the JSON catalogs in src/translations and regenerate this header.",
+        " */",
         "#pragma once",
         "",
         '#if __has_include("esphome/core/defines.h")',
         '#include "esphome/core/defines.h"',
         "#endif",
         "",
+        "/// Localized strings with static storage, indexed by catalog key.",
         "namespace vitodens::i18n",
         "{",
     ]
@@ -126,6 +133,7 @@ def header(languages):
         lines.append(f"{directive} defined(VITO_LANG_{macro})")
         for key in sorted(data):
             if key.startswith(("status.", "mode.")) or key == "circuit.dhw":
+                lines.append(f"\t/// Translation of @c {key} for {locale}.")
                 lines.append(
                     f'\tinline constexpr char {key.replace(".", "_")}[] = {literal(data[key])};'
                 )
