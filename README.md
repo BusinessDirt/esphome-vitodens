@@ -191,7 +191,7 @@ The [optional Home Assistant blueprint](home-assistant/holiday.yaml) temporarily
 
 ## Development
 
-Use Python 3.12, Git, OpenSSL and g++. Install `requirements.txt` in a virtual environment and run `bash tests/check.sh`. The suite simulates P300 traffic, tests the dashboard generators and both automation blueprints, and builds both firmware languages against a temporary Git repository. The English files are generated from German sources and [the translation table](tools/en.json) using `python tools/translate.py`.
+Use Python 3.12, Git, OpenSSL and g++. Install `requirements.txt` in a virtual environment and run `bash tests/check.sh`. The suite simulates P300 traffic, tests the dashboard generators and both automation blueprints, and builds both firmware languages against a temporary Git repository. The English files are generated from German sources and [the translation table](scripts/en.json) using `python scripts/translate.py`.
 
 Hardware evidence covers basic readings, the normal room target, daily gas totals, a Monday HC1 schedule response and two electricity readings consistent with the rounded boiler display. Schedule writes, fault records, automatic electricity polling and the holiday automation still require on-site verification. No CI test operates a real boiler.
 

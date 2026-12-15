@@ -4,7 +4,7 @@ import re
 from pathlib import Path
 
 root = Path(__file__).resolve().parents[1]
-labels = json.loads((root / "tools/en.json").read_text())
+labels = json.loads((root / "scripts/en.json").read_text())
 pattern = re.compile("|".join(map(re.escape, sorted(labels, key=len, reverse=True))))
 
 for folder, stem, suffix in [

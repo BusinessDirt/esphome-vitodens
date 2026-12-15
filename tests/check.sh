@@ -3,7 +3,7 @@ set -euo pipefail
 cd "$(dirname "$0")/.."
 python tests/holiday.py
 python tests/alerts.py
-python tools/translate.py
+python scripts/translate.py
 git diff --exit-code -- packages/vitodens-en.yaml home-assistant/dashboard-en.jinja
 python tests/dashboard.py
 python tests/dashboard.py en

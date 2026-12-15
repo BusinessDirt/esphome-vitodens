@@ -10,7 +10,7 @@ from jinja2 import StrictUndefined
 from jinja2.sandbox import ImmutableSandboxedEnvironment
 
 suffix = "-en" if "en" in sys.argv else ""
-labels = json.load(open("tools/en.json")) if suffix else {}
+labels = json.load(open("scripts/en.json")) if suffix else {}
 
 def label(name):
     return labels.get(name, name)
