@@ -11,11 +11,11 @@ for folder, stem, suffix in [
     ("packages", "vitodens", "yaml"),
     ("home-assistant", "dashboard", "jinja"),
 ]:
-    source = (root / folder / f"{stem}.{suffix}").read_text()
+    source = (root / "src" / folder / f"{stem}.{suffix}").read_text()
     if suffix == "yaml":
         missing = set(re.findall('name: "([^"]+)"', source)) - labels.keys()
         if missing:
             raise ValueError(f"Missing labels: {missing}")
     translated = pattern.sub(lambda match: labels[match[0]], source)
     translated = translated.replace("vitodens::english = false", "vitodens::english = true")
-    (root / folder / f"{stem}-en.{suffix}").write_text(translated)
+    (root / "src" / folder / f"{stem}-en.{suffix}").write_text(translated)

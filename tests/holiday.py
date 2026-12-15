@@ -11,7 +11,7 @@ class Loader(yaml.SafeLoader):
 
 
 Loader.add_constructor("!input", lambda loader, node: node.value)
-blueprint = yaml.load(Path("home-assistant/holiday.yaml").read_text(), Loader=Loader)
+blueprint = yaml.load(Path("src/home-assistant/holiday.yaml").read_text(), Loader=Loader)
 env = NativeEnvironment(undefined=StrictUndefined)
 
 

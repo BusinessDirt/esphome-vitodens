@@ -1,6 +1,6 @@
 #include <cassert>
 
-#include "../components/vitodens/vitodens.h"
+#include "../src/components/vitodens/vitodens.h"
 
 int main()
 {

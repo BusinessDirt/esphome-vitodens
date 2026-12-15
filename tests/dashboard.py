@@ -18,8 +18,8 @@ def label(name):
 
 env = ImmutableSandboxedEnvironment(undefined=StrictUndefined)
 env.tests['search'] = lambda value, pattern: bool(re.search(pattern, value))
-source = open(f'home-assistant/dashboard{suffix}.jinja').read()
-package = yaml.safe_load(open(f'packages/vitodens{suffix}.yaml'))
+source = open(f'src/home-assistant/dashboard{suffix}.jinja').read()
+package = yaml.safe_load(open(f'src/packages/vitodens{suffix}.yaml'))
 names = {}
 for group, items in package.items():
     if not isinstance(items, list):

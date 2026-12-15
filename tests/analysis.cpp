@@ -1,4 +1,4 @@
-#include "../components/vitodens/analysis.h"
+#include "../src/components/vitodens/analysis.h"
 
 #include <cassert>
 #include <cstdio>

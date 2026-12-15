@@ -1,17 +1,19 @@
 substitutions:
   vitodens_version: v4.1.1
+  vitodens_root: ""  # Use "src/" for refs with the new layout.
 
 packages:
   vitodens:
     url: https://github.com/BusinessDirt/esphome-vitodens
     ref: ${vitodens_version}
-    files: [packages/vitodens.yaml]
+    files: ["${vitodens_root}packages/vitodens.yaml"]
 
 external_components:
   - source:
       type: git
       url: https://github.com/BusinessDirt/esphome-vitodens
       ref: ${vitodens_version}
+      path: "${vitodens_root}components"
     components: [vitodens, vito_dhw]
 
 esphome:
