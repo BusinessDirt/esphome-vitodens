@@ -1,5 +1,11 @@
 # Changelog
 
+## v5.1.0
+
+- Enable `mushroom` in the dashboard generator for hot water share, estimated temperature spread and holiday status with a countdown and dynamic icon. Native cards remain the default.
+- Display the empty alert list as a tile with Auto-Entities. Use blockquotes for dashboard notices and empty diagnostics.
+- Regenerate the dashboard to apply these changes. No firmware update is required.
+
 ## v5.0.0
 
 - **Breaking change:** The two standalone ESPHome packages have been removed. Load `src/packages/generated/<language>.yaml` and `src/packages/core.yaml` together, with external components from `src/components`.

@@ -28,7 +28,7 @@ For an existing ESP32-S3 node with USB, networking and board settings configured
 
 ```yaml
 substitutions:
-  vitodens_ref: v5.0.0
+  vitodens_ref: v5.1.0
   vitodens_language: "en"
   vito_cycle_threshold: "6"
 
@@ -66,11 +66,14 @@ Choose the dashboard language independently of the firmware. Select options and 
 | Option | Default | Effect |
 | --- | --- | --- |
 | `apexcharts` | `false` | Enhanced charts and selectable date ranges. Requires [ApexCharts Card](https://github.com/RomRider/apexcharts-card) v3.0.0. |
+| `mushroom` | `false` | Use [Mushroom](https://github.com/piitaya/lovelace-mushroom) template cards for hot water share, temperature spread and holiday status. |
 | `auto_entities` | `false` | Dynamic alerts and unavailable entities. Requires [Auto-Entities](https://github.com/thomasloven/lovelace-auto-entities) v1.16.1. |
 | `compact_mode` | `false` | Hide overview gauges and chart, shorten detail views. |
 | `show_energy` | `true` | Show daily and monthly consumption trends. |
 | `show_automations` | `true` | Show the holiday planner and alerts. Hiding them leaves automations running. |
 | `show_diagnostics` | `true` | Show fault history, communication statistics and meter checks. |
+
+Enable `mushroom`, `apexcharts` and `auto_entities` together for the enhanced layout. Install the selected cards through HACS first. For hot water share, set `show_energy` to `true` and `compact_mode` to `false`. For holiday status, bind departure, arrival and snapshot in the generator.
 
 ## Operating the boiler
 

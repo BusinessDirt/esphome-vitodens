@@ -1,5 +1,5 @@
 substitutions:
-  vitodens_ref: v5.0.0
+  vitodens_ref: v5.1.0
   vitodens_language: "de"
 
 packages:
