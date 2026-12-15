@@ -1,7 +1,7 @@
 # Optional Home Assistant package for one boiler. Set the temperature before use.
 input_number:
   vitodens_away_target:
-    name: Vitodens · Urlaubstemperatur
+    name: [[ quote('helper.holiday_target') ]]
     icon: mdi:thermometer
     unit_of_measurement: "°C"
     min: 12
@@ -10,5 +10,5 @@ input_number:
     mode: box
 input_button:
   vitodens_return:
-    name: Vitodens · Jetzt zurückkehren
+    name: [[ quote('helper.return_now') ]]
     icon: mdi:home-import-outline

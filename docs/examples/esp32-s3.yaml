@@ -1,19 +1,21 @@
 substitutions:
-  vitodens_version: v4.1.1
-  vitodens_root: ""  # Use "src/" for refs with the new layout.
+  vitodens_ref: main  # Pin to a commit containing the new layout before deployment.
+  vitodens_language: "de"
 
 packages:
   vitodens:
     url: https://github.com/BusinessDirt/esphome-vitodens
-    ref: ${vitodens_version}
-    files: ["${vitodens_root}packages/vitodens.yaml"]
+    ref: ${vitodens_ref}
+    files:
+      - "src/packages/generated/${vitodens_language}.yaml"
+      - src/packages/core.yaml
 
 external_components:
   - source:
       type: git
       url: https://github.com/BusinessDirt/esphome-vitodens
-      ref: ${vitodens_version}
-      path: "${vitodens_root}components"
+      ref: ${vitodens_ref}
+      path: src/components
     components: [vitodens, vito_dhw]
 
 esphome:

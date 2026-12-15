@@ -9,17 +9,21 @@ import yaml
 from jinja2 import StrictUndefined
 from jinja2.sandbox import ImmutableSandboxedEnvironment
 
-suffix = "-en" if "en" in sys.argv else ""
-labels = json.load(open("scripts/en.json")) if suffix else {}
-
-def label(name):
-    return labels.get(name, name)
-
+locale = sys.argv[1]
+firmware = sys.argv[2] if len(sys.argv)>2 else locale
+labels = json.load(open(f"src/translations/{firmware}.json"))
+ui = json.load(open(f"src/translations/{locale}.json"))
 
 env = ImmutableSandboxedEnvironment(undefined=StrictUndefined)
 env.tests['search'] = lambda value, pattern: bool(re.search(pattern, value))
-source = open(f'src/home-assistant/dashboard{suffix}.jinja').read()
-package = yaml.safe_load(open(f'src/packages/vitodens{suffix}.yaml'))
+source = open(f'src/home-assistant/generated/{locale}/dashboard.jinja').read()
+package = yaml.safe_load(open("src/packages/core.yaml"))
+subs = yaml.safe_load(open(f"src/packages/generated/{firmware}.yaml"))["substitutions"]
+for items in package.values():
+    if isinstance(items,list):
+        for item in items:
+            if "name" in item:
+                item["name"] = subs[item["name"][2:-1]]
 names = {}
 for group, items in package.items():
     if not isinstance(items, list):
@@ -35,43 +39,46 @@ groups = {item['name']: item.get('device_id') for items in package.values()
           if isinstance(items, list) for item in items if 'name' in item}
 assert set(groups.values()) == devices | {None}
 circuit = [name for name, device in groups.items() if device == 'vito_hk1']
-assert len(circuit) == 14 and all(not n.startswith(('HK1 ', 'HC1 ')) for n in circuit)
-assert groups[label('Raum-Solltemperatur')] == 'vito_hk1'
-assert groups[label('Betriebsart wählen')] == 'vito_hk1'
+assert len(circuit) == 14 and all(not n.startswith(labels["circuit.hc1"] + " ") for n in circuit)
+assert groups[labels["entity.room_target"]] == 'vito_hk1'
+assert groups[labels["entity.select_operating_mode"]] == 'vito_hk1'
 energy = {item['id']: item for item in package['sensor']}
 assert 'vito_electric_yesterday' not in energy
-assert not any(re.search(r'\b(heute|gestern|vortag|today|yesterday)\b', n, re.I) for n in names.values())
+# Keep the original day-independent energy labels on upgraded installations.
+assert not any(re.search(r'\b(heute|gestern|vortag|today|yesterday)\b', n, re.I)
+               for n in names.values())
 for key in ('vito_electric_today', 'vito_gas_total', 'vito_gas_heating', 'vito_gas_water'):
     assert energy[key]['unit_of_measurement'] == 'kWh'
     assert energy[key]['device_class'] == 'energy'
     assert energy[key]['state_class'] == 'total_increasing'
 assert energy['vito_electric_today']['device_id'] == 'vito_boiler'
-assert groups[label('Optolink Verbindung')] is None
-assert groups[label('Warmwasserspeicher Steuerung')] == 'vito_dhw_device'
-assert groups[label('Wärmeleistung geschätzt')] == 'vito_boiler'
-assert groups[label('Brennerstarts')] == 'vito_burner'
-link = next(k for k, v in names.items() if v.endswith(label('Optolink Verbindung')))
-outside = next(k for k, v in names.items() if v.endswith(label('Außentemperatur')))
+assert groups[labels["entity.optolink_connection"]] is None
+assert groups[labels["entity.hot_water_control"]] == 'vito_dhw_device'
+assert groups[labels["entity.estimated_heat_output"]] == 'vito_boiler'
+assert groups[labels["entity.burner_starts"]] == 'vito_burner'
+link = next(k for k, v in names.items() if v.endswith(labels["entity.optolink_connection"]))
+outside = next(k for k, v in names.items() if v.endswith(labels["entity.outside_temperature"]))
 
 def render(anchor='', overrides=None, duplicate=False):
     states = [SimpleNamespace(name=names[link], entity_id=link)]
     if duplicate:
-        states.append(SimpleNamespace(name='Other ' + label('Optolink Verbindung'), entity_id='binary_sensor.other'))
+        states.append(SimpleNamespace(name='Other ' + labels["entity.optolink_connection"], entity_id='binary_sensor.other'))
     template = source.replace("anchor = ''", f'anchor = {anchor!r}').replace(
         'overrides = {}', f'overrides = {overrides or {}!r}')
     return env.from_string(template).render(
         states=SimpleNamespace(binary_sensor=states),
         config_entry_id=lambda eid: 'test' if eid in names else 'other',
         integration_entities=lambda domain: list(names) + ["sensor.other"],
-        state_attr=lambda eid, attr: names.get(eid, 'Other ' + label('Außentemperatur'))).strip()
+        state_attr=lambda eid, attr: names.get(eid, 'Other ' + labels["entity.outside_temperature"])).strip()
 
 result = render()
 views = yaml.safe_load(result)['views']
 assert len(views) == 5
+assert views[0]["title"] == ui["dashboard.overview"]
 assert set(re.findall(r'\w+\.custom_\d+', result)) == set(names)
 assert 'views:' not in render(duplicate=True)
 assert render(link, duplicate=True) == result
-names['sensor.legacy'] = 'Test ' + label('HK1') + ' ' + label('Raum-Solltemperatur')
+names['sensor.legacy'] = 'Test ' + labels["circuit.hc1"] + ' ' + labels["entity.room_target"]
 assert render() == result
 del names['sensor.legacy']
 names[outside] = 'Custom'
@@ -79,15 +86,18 @@ assert 'outside (' in render()
 assert render(overrides={'outside': outside}) == result
 assert 'views:' not in render(overrides={'outside': 'sensor.other'})
 assert 'views:' not in render(overrides={'outside': link})
-print('Dashboard OK')
-names[outside] = 'Test ' + label('Außentemperatur')
+print(f"Dashboard {locale}, firmware {firmware}: entity discovery OK")
+if firmware != locale:
+    # Layout permutations depend only on the UI catalog after entity discovery.
+    sys.exit(0)
+names[outside] = 'Test ' + labels["entity.outside_temperature"]
 assert 'custom:' not in result
 assert result.count('blueprint_import') == 2
 assert all(v['type'] == 'sections' for v in views)
 assert [v['path'] for v in views] == [
     'uebersicht','statistik','betrieb','steuerung','diagnose']
 assert outside in [b['entity'] for b in views[0]['badges']]
-fault_id = next(k for k, v in names.items() if v.endswith(label('Brennerstörung')))
+fault_id = next(k for k, v in names.items() if v.endswith(labels["entity.burner_fault"]))
 
 
 def cards(view):
@@ -206,13 +216,13 @@ data = {'input_datetime.start':1000, 'input_datetime.back':2000, 'input_text.tri
 def live(tpl):
     return env.from_string(tpl).render(states=lambda k: data.get(k,'off'), now=lambda:400,
         as_timestamp=lambda v,d=None:v,is_state=lambda k,v:data.get(k)==v)
-assert label('Abreise in') in live(status) and '10 min' in live(status)
+assert ui["dashboard.departure_in"] in live(status) and '10 min' in live(status)
 data['input_text.trip']='active|trip-100|19|16|2200|110'
-assert label('Rückkehr in') in live(status) and '30 min' in live(status)
+assert ui["dashboard.return_in"] in live(status) and '30 min' in live(status)
 data['input_button.back']=390
-assert label('Rückkehr angefordert · Bestätigung ausstehend') in live(status)
+assert ui["dashboard.return_requested_awaiting_confirmation"] in live(status)
 data['input_text.trip']='pending|trip-100|19|16'
-assert label('Änderung unbestätigt') in live(status)
+assert ui["dashboard.change_unconfirmed"] in live(status)
 assert 'mdi:alert-outline' in live(alert)
 data[link]='on'
 assert 'mdi:check-circle-outline' in live(alert)

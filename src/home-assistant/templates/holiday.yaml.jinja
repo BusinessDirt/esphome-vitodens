@@ -1,44 +1,40 @@
 blueprint:
-  name: Vitodens holiday setback
-  description: >-
-    Optional HC1 normal target setback. Enabling this automation authorizes it
-    to briefly enable the shared write switch at departure and return.
-    Use a dedicated text helper without an initial value. Leave Home Assistant
-    running and verify the return temperature on the boiler.
+  name: [[ quote('holiday.title') ]]
+  description: [[ quote('holiday.description') ]]
   domain: automation
   input:
     departure:
-      name: Departure date and time
+      name: [[ quote('holiday.departure') ]]
       selector:
         entity:
           filter:
             - domain: input_datetime
     arrival:
-      name: Return date and time
+      name: [[ quote('holiday.arrival') ]]
       selector:
         entity:
           filter:
             - domain: input_datetime
     snapshot:
-      name: Dedicated text helper for the original target and transaction state
+      name: [[ quote('holiday.snapshot') ]]
       selector:
         entity:
           filter:
             - domain: input_text
     thermostat:
-      name: Home heating / Heizung Haus
+      name: [[ quote('entity.home_heating') ]]
       selector:
         entity:
           filter:
             - domain: climate
     lock:
-      name: Allow writes for 5 minutes / Schreibfreigabe 5 Minuten
+      name: [[ quote('entity.allow_writes_for_5_minutes') ]]
       selector:
         entity:
           filter:
             - domain: switch
     away:
-      name: Normal room target during absence (°C)
+      name: [[ quote('holiday.away') ]]
       selector:
         number:
           min: 12
@@ -47,14 +43,14 @@ blueprint:
           mode: box
 
     away_helper:
-      name: Optional whole-degree target in °C (12–22, overrides fixed value)
+      name: [[ quote('holiday.away_helper') ]]
       default: ""
       selector:
         entity:
           filter:
             - domain: input_number
     return_button:
-      name: Optional dedicated early return button
+      name: [[ quote('holiday.return_button') ]]
       default: ""
       selector:
         entity:
@@ -133,15 +129,15 @@ actions:
                   value: "{{ 'done-' ~ trip }}"
               - action: persistent_notification.create
                 data:
-                  message: "Vitodens target changed during absence. Check the target. Manual setting preserved."
-              - stop: Manual override
+                  message: [[ quote('holiday.manual_notice') ]]
+              - stop: [[ quote('holiday.manual_stop') ]]
           - action: input_text.set_value
             target:
               entity_id: !input snapshot
             data:
               value: "{{ 'pending|' ~ trip ~ '|' ~ parts[2] ~ '|' ~ parts[3] }}"
     default:
-      - stop: No transition due
+      - stop: [[ quote('holiday.idle_stop') ]]
   - variables:
       target_temp: "{{ away_target if leaving else parts[2] | float }}"
   - action: switch.turn_on
@@ -181,4 +177,4 @@ actions:
     else:
       - action: persistent_notification.create
         data:
-          message: "Vitodens holiday change unconfirmed. Verify the boiler, lock writes and review the pending text helper before trying again."
+          message: [[ quote('holiday.unconfirmed') ]]

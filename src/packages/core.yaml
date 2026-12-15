@@ -4,23 +4,24 @@ substitutions:
 esphome:
   devices:
     - id: vito_hk1
-      name: "Vitodens Heating circuit 1"
+      name: "${vito_device_heating_circuit_1}"
       relation: child
     - id: vito_dhw_device
-      name: "Vitodens Hot water"
+      name: "${vito_device_hot_water}"
       relation: child
     - id: vito_boiler
-      name: "Vitodens Boiler and hydraulics"
+      name: "${vito_device_boiler_and_hydraulics}"
       relation: child
     - id: vito_burner
-      name: "Vitodens Burner"
+      name: "${vito_device_burner}"
       relation: child
 
     - id: vito_gas
-      name: "Vitodens Gas consumption"
+      name: "${vito_device_gas_consumption}"
       relation: child
 
 vitodens:
+  language: "${vito_locale}"
 
 usb_host:
 
@@ -38,7 +39,7 @@ usb_uart:
 
 binary_sensor:
   - platform: template
-    name: "Frequent cycling"
+    name: "${vito_entity_frequent_cycling}"
     id: vito_cycling
     device_id: vito_burner
     lambda: |-
@@ -50,32 +51,32 @@ binary_sensor:
       }
       return starts >= ${vito_cycle_threshold};
   - platform: template
-    name: "Optolink connection"
+    name: "${vito_entity_optolink_connection}"
     device_class: connectivity
     entity_category: diagnostic
     id: vito_link
   - platform: template
-    name: "Burner active (from modulation)"
+    name: "${vito_entity_burner_active_from_modulation}"
     id: vito_burn
     device_id: vito_burner
   - platform: template
-    name: "Cylinder charging pump"
+    name: "${vito_entity_cylinder_charging_pump}"
     id: vito_charge
     device_id: vito_dhw_device
   - platform: template
-    name: "Circulation pump"
+    name: "${vito_entity_circulation_pump}"
     id: vito_circ
     device_id: vito_dhw_device
   - platform: template
-    name: "Economy mode"
+    name: "${vito_entity_economy_mode}"
     id: vito_eco
     device_id: vito_hk1
   - platform: template
-    name: "Party mode"
+    name: "${vito_entity_party_mode}"
     id: vito_party
     device_id: vito_hk1
   - platform: template
-    name: "Burner fault"
+    name: "${vito_entity_burner_fault}"
     id: vito_fault
     device_id: vito_burner
     device_class: problem
@@ -83,7 +84,7 @@ binary_sensor:
 sensor:
   # The boiler resets daily. Home Assistant records increases across cycles.
   - platform: template
-    name: "Electricity"
+    name: "${vito_entity_electricity}"
     id: vito_electric_today
     device_id: vito_boiler
     update_interval: never
@@ -95,7 +96,7 @@ sensor:
       - timeout: 8min
   # Counter deltas need a complete window before they are reported.
   - platform: template
-    name: "Burner starts last hour"
+    name: "${vito_entity_burner_starts_last_hour}"
     id: vito_hour
     device_id: vito_burner
     update_interval: never
@@ -104,7 +105,7 @@ sensor:
     filters:
       - timeout: 3min
   - platform: template
-    name: "Burner starts last 24 hours"
+    name: "${vito_entity_burner_starts_last_24_hours}"
     id: vito_day
     device_id: vito_burner
     update_interval: never
@@ -113,7 +114,7 @@ sensor:
     filters:
       - timeout: 3min
   - platform: template
-    name: "Runtime per start last 24 hours"
+    name: "${vito_entity_runtime_per_start_last_24_hours}"
     id: vito_minutes
     device_id: vito_burner
     unit_of_measurement: min
@@ -124,7 +125,7 @@ sensor:
     filters:
       - timeout: 3min
   - platform: template
-    name: "Estimated efficiency"
+    name: "${vito_entity_estimated_efficiency}"
     id: vito_efficiency
     device_id: vito_boiler
     update_interval: never
@@ -133,7 +134,7 @@ sensor:
     filters:
       - timeout: 3min
   - platform: template
-    name: "Optolink errors since boot"
+    name: "${vito_entity_optolink_errors_since_boot}"
     id: vito_errors
     entity_category: diagnostic
     state_class: total_increasing
@@ -141,7 +142,7 @@ sensor:
     update_interval: 30s
     lambda: return vitodens::controller().failures();
   - platform: template
-    name: "Optolink success rate since boot"
+    name: "${vito_entity_optolink_success_rate_since_boot}"
     id: vito_quality
     entity_category: diagnostic
     unit_of_measurement: "%"
@@ -152,7 +153,7 @@ sensor:
       double total = double(r.responses()) + r.failures();
       return total ? 100.0 * r.responses() / total : NAN;
   - platform: template
-    name: "Outside temperature"
+    name: "${vito_entity_outside_temperature}"
     id: vito_s1
     update_interval: never
     unit_of_measurement: "°C"
@@ -162,7 +163,7 @@ sensor:
     filters:
       - timeout: 120s
   - platform: template
-    name: "Boiler temperature"
+    name: "${vito_entity_boiler_temperature}"
     id: vito_s2
     device_id: vito_boiler
     update_interval: never
@@ -173,7 +174,7 @@ sensor:
     filters:
       - timeout: 120s
   - platform: template
-    name: "Hot water cylinder"
+    name: "${vito_entity_hot_water_cylinder}"
     id: vito_s3
     device_id: vito_dhw_device
     update_interval: never
@@ -184,7 +185,7 @@ sensor:
     filters:
       - timeout: 120s
   - platform: template
-    name: "Flue gas temperature"
+    name: "${vito_entity_flue_gas_temperature}"
     id: vito_s4
     device_id: vito_burner
     update_interval: never
@@ -195,7 +196,7 @@ sensor:
     filters:
       - timeout: 120s
   - platform: template
-    name: "Calculated return temperature"
+    name: "${vito_entity_calculated_return_temperature}"
     id: vito_s5
     device_id: vito_boiler
     update_interval: never
@@ -206,7 +207,7 @@ sensor:
     filters:
       - timeout: 120s
   - platform: template
-    name: "Burner modulation"
+    name: "${vito_entity_burner_modulation}"
     id: vito_s6
     device_id: vito_burner
     update_interval: never
@@ -216,7 +217,7 @@ sensor:
     filters:
       - timeout: 120s
   - platform: template
-    name: "Pump level"
+    name: "${vito_entity_pump_level}"
     id: vito_s7
     device_id: vito_boiler
     update_interval: never
@@ -226,7 +227,7 @@ sensor:
     filters:
       - timeout: 120s
   - platform: template
-    name: "Burner starts"
+    name: "${vito_entity_burner_starts}"
     id: vito_s10
     device_id: vito_burner
     update_interval: never
@@ -236,7 +237,7 @@ sensor:
     filters:
       - timeout: 120s
   - platform: template
-    name: "Burner operating hours"
+    name: "${vito_entity_burner_operating_hours}"
     id: vito_s11
     device_id: vito_burner
     update_interval: never
@@ -247,7 +248,7 @@ sensor:
     filters:
       - timeout: 120s
   - platform: template
-    name: "Hot water target"
+    name: "${vito_entity_hot_water_target}"
     id: vito_s12
     device_id: vito_dhw_device
     update_interval: never
@@ -258,7 +259,7 @@ sensor:
     filters:
       - timeout: 120s
   - platform: template
-    name: "Room target"
+    name: "${vito_entity_room_target}"
     id: vito_s13
     device_id: vito_hk1
     update_interval: never
@@ -269,7 +270,7 @@ sensor:
     filters:
       - timeout: 120s
   - platform: template
-    name: "Reduced room target"
+    name: "${vito_entity_reduced_room_target}"
     id: vito_s14
     device_id: vito_hk1
     update_interval: never
@@ -280,7 +281,7 @@ sensor:
     filters:
       - timeout: 120s
   - platform: template
-    name: "Heating curve slope"
+    name: "${vito_entity_heating_curve_slope}"
     id: vito_s15
     device_id: vito_hk1
     update_interval: never
@@ -289,7 +290,7 @@ sensor:
     filters:
       - timeout: 660s
   - platform: template
-    name: "Heating curve offset"
+    name: "${vito_entity_heating_curve_offset}"
     id: vito_s16
     device_id: vito_hk1
     update_interval: never
@@ -299,7 +300,7 @@ sensor:
     filters:
       - timeout: 660s
   - platform: template
-    name: "Boiler target temperature"
+    name: "${vito_entity_boiler_target_temperature}"
     id: vito_s20
     device_id: vito_boiler
     update_interval: never
@@ -310,7 +311,7 @@ sensor:
     filters:
       - timeout: 120s
   - platform: template
-    name: "Volume flow"
+    name: "${vito_entity_volume_flow}"
     id: vito_s21
     device_id: vito_boiler
     update_interval: never
@@ -322,7 +323,7 @@ sensor:
       - timeout: 120s
 
   - platform: template
-    name: "Estimated heat output"
+    name: "${vito_entity_estimated_heat_output}"
     id: vito_kw
     device_id: vito_boiler
     update_interval: never
@@ -331,7 +332,7 @@ sensor:
     state_class: measurement
     accuracy_decimals: 2
   - platform: template
-    name: "Estimated heat since boot"
+    name: "${vito_entity_estimated_heat_since_boot}"
     id: vito_kwh
     device_id: vito_boiler
     update_interval: never
@@ -341,7 +342,7 @@ sensor:
     accuracy_decimals: 3
 
   - platform: template
-    name: "Heating gas"
+    name: "${vito_entity_heating_gas}"
     id: vito_gas_heating
     device_id: vito_gas
     update_interval: never
@@ -352,7 +353,7 @@ sensor:
     filters:
       - timeout: 8min
   - platform: template
-    name: "Hot water gas"
+    name: "${vito_entity_hot_water_gas}"
     id: vito_gas_water
     device_id: vito_gas
     update_interval: never
@@ -363,7 +364,7 @@ sensor:
     filters:
       - timeout: 8min
   - platform: template
-    name: "Total gas"
+    name: "${vito_entity_total_gas}"
     id: vito_gas_total
     device_id: vito_gas
     update_interval: never
@@ -376,62 +377,62 @@ sensor:
 
 text_sensor:
   - platform: template
-    name: "Schedule readback"
+    name: "${vito_entity_schedule_readback}"
     id: vito_plan
     update_interval: never
   - platform: template
-    name: "Fault history"
+    name: "${vito_entity_fault_history}"
     id: vito_history
     entity_category: diagnostic
     update_interval: never
   - platform: template
-    name: "Electricity raw value"
+    name: "${vito_entity_electricity_raw_value}"
     id: vito_electric
     entity_category: diagnostic
     update_interval: never
   - platform: template
-    name: "Gas diagnostic"
+    name: "${vito_entity_gas_diagnostic}"
     id: vito_gas_check
     device_id: vito_gas
     entity_category: diagnostic
     update_interval: never
   - platform: template
-    name: "Heating circuits"
+    name: "${vito_entity_heating_circuits}"
     id: vito_hk
     icon: mdi:radiator
     update_interval: never
   - platform: template
-    name: "System layout"
+    name: "${vito_entity_system_layout}"
     id: vito_schema
     entity_category: diagnostic
     update_interval: never
   - platform: template
-    name: "Operating mode"
+    name: "${vito_entity_operating_mode}"
     id: vito_mode
     device_id: vito_hk1
     update_interval: never
   - platform: template
-    name: "Burner controller error"
+    name: "${vito_entity_burner_controller_error}"
     id: vito_code
     device_id: vito_burner
     entity_category: diagnostic
     update_interval: never
 
   - platform: template
-    name: "Write status"
+    name: "${vito_entity_write_status}"
     id: vito_status
     entity_category: diagnostic
     update_interval: never
 
 water_heater:
   - platform: vito_dhw
-    name: "Hot water control"
+    name: "${vito_entity_hot_water_control}"
     id: vito_tank
     device_id: vito_dhw_device
 
 climate:
   - platform: template
-    name: "Home heating"
+    name: "${vito_entity_home_heating}"
     id: vito_heat
     device_id: vito_hk1
     supported_modes: ["OFF", HEAT]
@@ -453,7 +454,7 @@ climate:
             vitodens::controller().request(17, 1, millis());
 text:
   - platform: template
-    name: "Schedule draft"
+    name: "${vito_entity_schedule_draft}"
     id: vito_draft
     mode: text
     max_length: 47
@@ -463,40 +464,49 @@ text:
 select:
   - platform: template
     id: vito_group
-    name: "Schedule circuit"
-    options: ["HC1", "Hot water", "Circulation"]
+    name: "${vito_entity_schedule_circuit}"
+    options:
+      - "${vito_circuit_hc1}"
+      - "${vito_circuit_dhw}"
+      - "${vito_circuit_circulation}"
     optimistic: true
   - platform: template
     id: vito_weekday
-    name: "Schedule weekday"
-    options: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"]
+    name: "${vito_entity_schedule_weekday}"
+    options:
+      - "${vito_weekday_mon}"
+      - "${vito_weekday_tue}"
+      - "${vito_weekday_wed}"
+      - "${vito_weekday_thu}"
+      - "${vito_weekday_fri}"
+      - "${vito_weekday_sat}"
+      - "${vito_weekday_sun}"
     optimistic: true
   - platform: template
     id: vito_slot
-    name: "Fault history slot"
+    name: "${vito_entity_fault_history_slot}"
     options: ["1", "2", "3", "4", "5", "6", "7", "8", "9", "10"]
     optimistic: true
   - platform: template
-    name: "Select operating mode"
+    name: "${vito_entity_select_operating_mode}"
     id: vito_program
     device_id: vito_hk1
     options:
-      - "Standby"
-      - "Hot water only"
-      - "Heating and hot water"
+      - "${vito_mode_standby}"
+      - "${vito_mode_dhw}"
+      - "${vito_mode_heating_dhw}"
     lambda: return {};
     update_interval: never
     optimistic: false
     set_action:
       - lambda: |-
-          for (unsigned k = 0; k < 3; k++)
-            if (x == vitodens::mode_name(k)) {
-              vitodens::controller().request(17, k, millis());
-              return;
-            }
+          // Select order is the wire protocol order, independent of the labels.
+          const auto mode = id(vito_program).index_of(x);
+          if (mode && *mode < 3)
+            vitodens::controller().request(17, *mode, millis());
 switch:
   - platform: template
-    name: "Record gas consumption"
+    name: "${vito_entity_record_gas_consumption}"
     device_id: vito_gas
     id: vito_gas_enabled
     entity_category: config
@@ -508,7 +518,7 @@ switch:
           id(vito_gas_water).publish_state(NAN);
           id(vito_gas_total).publish_state(NAN);
   - platform: template
-    name: "Allow writes for 5 minutes"
+    name: "${vito_entity_allow_writes_for_5_minutes}"
     id: vito_enable
     icon: mdi:lock-open-outline
     restore_mode: ALWAYS_OFF
@@ -522,7 +532,7 @@ switch:
           vitodens::controller().lock();
           id(vito_enable).publish_state(false);
   - platform: template
-    name: "Set economy mode"
+    name: "${vito_entity_set_economy_mode}"
     id: vito_ctrl18
     device_id: vito_hk1
     restore_mode: DISABLED
@@ -532,7 +542,7 @@ switch:
     turn_off_action:
       - lambda: vitodens::controller().request(18,0,millis());
   - platform: template
-    name: "Set party mode"
+    name: "${vito_entity_set_party_mode}"
     id: vito_ctrl19
     device_id: vito_hk1
     restore_mode: DISABLED
@@ -544,7 +554,7 @@ switch:
 
 number:
   - platform: template
-    name: "Set reduced room target"
+    name: "${vito_entity_set_reduced_room_target}"
     id: vito_ctrl14
     device_id: vito_hk1
     min_value: 3
@@ -558,7 +568,7 @@ number:
       - lambda: vitodens::controller().request(14,x,millis());
     unit_of_measurement: "°C"
   - platform: template
-    name: "Set slope"
+    name: "${vito_entity_set_slope}"
     id: vito_ctrl15
     device_id: vito_hk1
     min_value: 0.2
@@ -571,7 +581,7 @@ number:
     set_action:
       - lambda: vitodens::controller().request(15,x,millis());
   - platform: template
-    name: "Set offset"
+    name: "${vito_entity_set_offset}"
     id: vito_ctrl16
     device_id: vito_hk1
     min_value: -13
@@ -588,43 +598,41 @@ number:
 button:
   # Reads are on demand. A draft never sends anything by itself.
   - platform: template
-    name: "Read schedule"
+    name: "${vito_entity_read_schedule}"
     on_press:
       - lambda: |-
           if (!vitodens::controller().read_day(millis(),
                                                id(vito_group).active_index().value_or(99),
                                                id(vito_weekday).active_index().value_or(99)))
-            id(vito_plan).publish_state("Request rejected");
+            id(vito_plan).publish_state(vitodens::i18n::status_request_rejected);
   - platform: template
-    name: "Apply schedule"
+    name: "${vito_entity_apply_schedule}"
     on_press:
       - lambda: |-
           if (!vitodens::controller().write_day(
                   millis(), id(vito_group).active_index().value_or(99),
                   id(vito_weekday).active_index().value_or(99), id(vito_draft).state.c_str()))
-            id(vito_status).publish_state("Rejected. Read day and check draft and write lock");
+            id(vito_status).publish_state(vitodens::i18n::status_check_draft);
   - platform: template
-    name: "Read fault history"
+    name: "${vito_entity_read_fault_history}"
     on_press:
       - lambda: |-
           if (!vitodens::controller().read_fault(millis(),
                                                  id(vito_slot).active_index().value_or(99)))
-            id(vito_history).publish_state("Request rejected");
+            id(vito_history).publish_state(vitodens::i18n::status_request_rejected);
   - platform: template
-    name: "Read electricity"
+    name: "${vito_entity_read_electricity}"
     on_press:
       - lambda: |-
           if (!vitodens::controller().read_power(millis()))
-            id(vito_electric).publish_state("Request rejected");
+            id(vito_electric).publish_state(vitodens::i18n::status_request_rejected);
   - platform: template
-    name: "Run gas diagnostic"
+    name: "${vito_entity_run_gas_diagnostic}"
     entity_category: diagnostic
     on_press:
       - lambda: |-
           if (!vitodens::controller().probe_gas(millis()))
-            ESP_LOGW(
-                "gas",
-                "Rejected. Check connection, circuit, lock or pending request");
+            ESP_LOGW("gas", "%s", vitodens::i18n::status_gas_rejected);
 interval:
   # Offset electricity reads from gas polling and yield to user operations.
   - interval: 60s
@@ -640,7 +648,6 @@ interval:
   - interval: 10ms
     then:
       - lambda: |-
-          vitodens::english = true;
           auto& reader = vitodens::controller();
           static vitodens::BurnerWindow window;
           static vitodens::Efficiency efficiency;
@@ -675,9 +682,9 @@ interval:
               if (j < 6)
                 flags[j]->invalidate_state();
               else if (j == 6)
-                id(vito_mode).publish_state("Unknown");
+                id(vito_mode).publish_state(vitodens::i18n::status_unknown);
               else
-                id(vito_code).publish_state("Unknown");
+                id(vito_code).publish_state(vitodens::i18n::status_unknown);
               last[j] = 0;
             }
           }
@@ -689,16 +696,18 @@ interval:
             if (i == vitodens::count) {
               const uint8_t* b = reader.payload();
               const unsigned a = reader.extra_address();
-              char line[120];
+              char line[256];
               if (a < 0x3000) {
                 vitodens::DayPlan plan;
                 memcpy(plan.bytes, b, 8);
-                char times[60] = "Invalid";
-                if (plan.valid())
+                char times[60] = {};
+                const bool valid_plan = plan.valid();
+                if (valid_plan)
                   plan.format(times, sizeof(times));
                 snprintf(line, sizeof(line), "%s %s | %s",
                          id(vito_group).option_at((a - 0x2000) / 256),
-                         id(vito_weekday).option_at((a % 256) / 8), times);
+                         id(vito_weekday).option_at((a % 256) / 8),
+                         valid_plan ? times : vitodens::i18n::status_invalid);
                 id(vito_plan).publish_state(line);
               } else if (a < 0x8000) {
                 // Keep the BCD timestamp bytes for controllers with a different date format.
@@ -726,9 +735,9 @@ interval:
               ESP_LOGW("optolink", "0x%04X %s", addr, status);
             if (!i) {
               if (!valid) {
-                id(vito_plan).publish_state("Read error");
-                id(vito_history).publish_state("Read error");
-                id(vito_electric).publish_state("Read error");
+                id(vito_plan).publish_state(vitodens::i18n::status_read_error);
+                id(vito_history).publish_state(vitodens::i18n::status_read_error);
+                id(vito_electric).publish_state(vitodens::i18n::status_read_error);
                 got_h = false;
                 gas_day.pending = false;
                 reset_heat();
@@ -737,20 +746,20 @@ interval:
               }
               id(vito_link).publish_state(valid);
               if (valid)
-                ESP_LOGI("optolink", "P300 ready, Controller ID 0x20CB");
+                ESP_LOGI("optolink", "P300 ready, controller ID 0x20CB");
               return;
             }
             if (i >= vitodens::gas_start) {
               if (!valid) {
                 got_h = false;
-                id(vito_gas_check).publish_state("Read error");
+                id(vito_gas_check).publish_state(vitodens::i18n::status_read_error);
                 if (id(vito_gas_enabled).state)
                   id(vito_gas_enabled).turn_off();
                 return;
               }
               const uint32_t raw = reader.gas_value();
               const bool heating = i == vitodens::gas_start;
-              ESP_LOGI("gas", "%s 0x%04X Raw value %lu", heating ? "Heating" : "Hot water",
+              ESP_LOGI("gas", "%s 0x%04X raw %lu", heating ? vitodens::i18n::status_heating : vitodens::i18n::circuit_dhw,
                        addr, (unsigned long)raw);
               if (heating) {
                 gas_h = raw;
@@ -758,14 +767,15 @@ interval:
               } else if (got_h) {
                 got_h = false;
                 if (gas_h > 1000 || raw > 1000 || gas_h + raw > 1000) {
-                  id(vito_gas_check).publish_state("Implausible readings");
+                  id(vito_gas_check).publish_state(vitodens::i18n::status_invalid_values);
                   if (id(vito_gas_enabled).state)
                     id(vito_gas_enabled).turn_off();
                   return;
                 }
-                char summary[96];
-                snprintf(summary, sizeof(summary), "Heating %u + Hot water %u = %u kWh",
-                         (unsigned)gas_h, (unsigned)raw, (unsigned)(gas_h + raw));
+                char summary[256];
+                snprintf(summary, sizeof(summary), "%s %u + %s %u = %u kWh",
+                         vitodens::i18n::status_heating, (unsigned)gas_h,
+                         vitodens::i18n::circuit_dhw, (unsigned)raw, (unsigned)(gas_h + raw));
                 id(vito_gas_check).publish_state(summary);
                 if (id(vito_gas_enabled).state && gas_day.update(gas_h, raw)) {
                   id(vito_gas_heating).publish_state(gas_day.heating);
@@ -780,8 +790,8 @@ interval:
             if (i >= vitodens::schema) {
               if (!valid) {
                 detection.observe(0);
-                id(vito_hk).publish_state("Unknown (Read error)");
-                id(vito_schema).publish_state("Read error 0x7700");
+                id(vito_hk).publish_state(vitodens::i18n::status_unknown_read_error);
+                id(vito_schema).publish_state(vitodens::i18n::status_schema_read_error);
                 return;
               }
               unsigned raw = static_cast<unsigned>(v);
@@ -792,8 +802,8 @@ interval:
                        unsigned(vitodens::points[i].bytes));
               id(vito_schema).publish_state(label);
               const char* result = name                     ? name
-                                   : vitodens::layout(code) ? "Awaiting confirmation"
-                                                            : "Unknown layout";
+                                   : vitodens::layout(code) ? vitodens::i18n::status_awaiting_confirmation
+                                                            : vitodens::i18n::status_unknown_layout;
               id(vito_hk).publish_state(result);
               ESP_LOGI("heizkreise", "%s | %s", label, result);
               return;
@@ -825,7 +835,8 @@ interval:
             if (valid && i == 19)
               id(vito_ctrl19).publish_state(v > 0);
             if (i == 17 || i == 23) {
-              char out[48] = "Unknown";
+              char out[160];
+              snprintf(out, sizeof(out), "%s", vitodens::i18n::status_unknown);
               if (valid) {
                 unsigned code = static_cast<unsigned>(v);
                 if (i == 23)
@@ -833,7 +844,7 @@ interval:
                 else if (const char* mode = vitodens::mode_name(code))
                   snprintf(out, sizeof(out), "%s", mode);
                 else
-                  snprintf(out, sizeof(out), "Unknown (0x%02X)", code);
+                  snprintf(out, sizeof(out), "%s (0x%02X)", vitodens::i18n::status_unknown, code);
               }
               last[i == 17 ? 6 : 7] = valid ? now : 0;
               if (i == 17)

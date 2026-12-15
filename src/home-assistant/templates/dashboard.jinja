@@ -1,0 +1,709 @@
+{% set dashboard_options = {
+  'apexcharts': false,
+  'auto_entities': false,
+  'compact_mode': false,
+  'show_diagnostics': true,
+  'show_energy': true,
+  'show_automations': true
+} -%}
+{# Optional: alerts, holiday, departure, arrival, snapshot, away_helper, return_button. See README. #}
+{% set bindings = {} -%}
+{# Optional: Set the connection entity ID and any manual overrides. #}
+{% set anchor = '' -%}
+{% set overrides = {} -%}
+{% set wanted = {
+  'read_day': ('button', [[ aliases('entity.read_schedule') ]]),
+  'apply_day': ('button', [[ aliases('entity.apply_schedule') ]]),
+  'read_error': ('button', [[ aliases('entity.read_fault_history') ]]),
+  'electric_today': ('sensor', [[ aliases('entity.electricity') ]]),
+  'today_power': ('button', [[ aliases('entity.read_electricity') ]]),
+  'gas_button': ('button', [[ aliases('entity.run_gas_diagnostic') ]]),
+  'vito_cycling': ('binary_sensor', [[ aliases('entity.frequent_cycling') ]]),
+  'vito_hour': ('sensor', [[ aliases('entity.burner_starts_last_hour') ]]),
+  'vito_day': ('sensor', [[ aliases('entity.burner_starts_last_24_hours') ]]),
+  'vito_minutes': ('sensor', [[ aliases('entity.runtime_per_start_last_24_hours') ]]),
+  'vito_efficiency': ('sensor', [[ aliases('entity.estimated_efficiency') ]]),
+  'vito_errors': ('sensor', [[ aliases('entity.optolink_errors_since_boot') ]]),
+  'vito_quality': ('sensor', [[ aliases('entity.optolink_success_rate_since_boot') ]]),
+  'vito_plan': ('sensor', [[ aliases('entity.schedule_readback') ]]),
+  'vito_history': ('sensor', [[ aliases('entity.fault_history') ]]),
+  'vito_electric': ('sensor', [[ aliases('entity.electricity_raw_value') ]]),
+  'vito_draft': ('text', [[ aliases('entity.schedule_draft') ]]),
+  'vito_group': ('select', [[ aliases('entity.schedule_circuit') ]]),
+  'vito_weekday': ('select', [[ aliases('entity.schedule_weekday') ]]),
+  'vito_slot': ('select', [[ aliases('entity.fault_history_slot') ]]),
+
+  'link': ('binary_sensor', [[ aliases('entity.optolink_connection') ]]),
+  'burner': ('binary_sensor', [[ aliases('entity.burner_active_from_modulation') ]]),
+  'charge': ('binary_sensor', [[ aliases('entity.cylinder_charging_pump') ]]),
+  'circ': ('binary_sensor', [[ aliases('entity.circulation_pump') ]]),
+  'eco': ('binary_sensor', [[ aliases('entity.economy_mode') ]]),
+  'party': ('binary_sensor', [[ aliases('entity.party_mode') ]]),
+  'fault': ('binary_sensor', [[ aliases('entity.burner_fault') ]]),
+  'outside': ('sensor', [[ aliases('entity.outside_temperature') ]]),
+  'boiler': ('sensor', [[ aliases('entity.boiler_temperature') ]]),
+  'tank': ('sensor', [[ aliases('entity.hot_water_cylinder') ]]),
+  'exhaust': ('sensor', [[ aliases('entity.flue_gas_temperature') ]]),
+  'return_temp': ('sensor', [[ aliases('entity.calculated_return_temperature') ]]),
+  'modulation': ('sensor', [[ aliases('entity.burner_modulation') ]]),
+  'pump': ('sensor', [[ aliases('entity.pump_level') ]]),
+  'starts': ('sensor', [[ aliases('entity.burner_starts') ]]),
+  'hours': ('sensor', [[ aliases('entity.burner_operating_hours') ]]),
+  'tank_target': ('sensor', [[ aliases('entity.hot_water_target') ]]),
+  'normal': ('sensor', [[ aliases('entity.room_target') ]]),
+  'reduced': ('sensor', [[ aliases('entity.reduced_room_target') ]]),
+  'slope': ('sensor', [[ aliases('entity.heating_curve_slope') ]]),
+  'level': ('sensor', [[ aliases('entity.heating_curve_offset') ]]),
+  'target': ('sensor', [[ aliases('entity.boiler_target_temperature') ]]),
+  'gas_h': ('sensor', [[ aliases('entity.heating_gas') ]]),
+  'gas_w': ('sensor', [[ aliases('entity.hot_water_gas') ]]),
+  'gas_total': ('sensor', [[ aliases('entity.total_gas') ]]),
+  'gas_check': ('sensor', [[ aliases('entity.gas_diagnostic') ]]),
+  'gas_enabled': ('switch', [[ aliases('entity.record_gas_consumption') ]]),
+  'kw': ('sensor', [[ aliases('entity.estimated_heat_output') ]]),
+  'kwh': ('sensor', [[ aliases('entity.estimated_heat_since_boot') ]]),
+  'flow': ('sensor', [[ aliases('entity.volume_flow') ]]),
+  'circuits': ('sensor', [[ aliases('entity.heating_circuits') ]]),
+  'scheme': ('sensor', [[ aliases('entity.system_layout') ]]),
+  'mode': ('sensor', [[ aliases('entity.operating_mode') ]]),
+  'error': ('sensor', [[ aliases('entity.burner_controller_error') ]]),
+  'status': ('sensor', [[ aliases('entity.write_status') ]]),
+  'dhw': ('water_heater', [[ aliases('entity.hot_water_control') ]]),
+  'heat': ('climate', [[ aliases('entity.home_heating') ]]),
+  'set_mode': ('select', [[ aliases('entity.select_operating_mode') ]]),
+  'unlock': ('switch', [[ aliases('entity.allow_writes_for_5_minutes') ]]),
+  'set_eco': ('switch', [[ aliases('entity.set_economy_mode') ]]),
+  'set_party': ('switch', [[ aliases('entity.set_party_mode') ]]),
+  'set_reduced': ('number', [[ aliases('entity.set_reduced_room_target') ]]),
+  'set_slope': ('number', [[ aliases('entity.set_slope') ]]),
+  'set_level': ('number', [[ aliases('entity.set_offset') ]])
+} -%}
+{% set links = namespace(ids=[]) -%}
+{% for sensor in states.binary_sensor -%}
+{% for label in wanted.link[1] if sensor.name == label or sensor.name.endswith(' ' ~ label) -%}
+{% set links.ids = links.ids + [sensor.entity_id] -%}
+{% endfor -%}
+{% endfor -%}
+{% set candidates = [anchor] if anchor else links.ids | unique | list -%}
+{% set dev = config_entry_id(candidates[0]) if candidates | length == 1 else none -%}
+{% if not dev -%}
+[[ text('dashboard.anchor_hint') ]]
+[[ text('dashboard.found') ]]: {{ candidates | join(', ') or [[ quote('dashboard.no_matching_device') ]] }}
+{% else -%}
+{% set pool = namespace(ids=[]) -%}
+{% for eid in integration_entities('esphome') if config_entry_id(eid) == dev -%}
+{% set pool.ids = pool.ids + [eid] -%}
+{% endfor -%}
+{% set ids = pool.ids -%}
+{% set ns = namespace(found={}, errors=[]) -%}
+{% for key, spec in wanted.items() -%}
+{% set domain, labels = spec -%}
+{% set label = labels[0] -%}
+{% set manual = candidates[0] if key == 'link' else overrides.get(key) -%}
+{% set matches = namespace(ids=[], current=[]) -%}
+{% for eid in ids if eid.startswith(domain ~ '.') -%}
+{% set name = state_attr(eid, 'friendly_name') or '' -%}
+{% set match = namespace(found=manual and eid == manual and name, legacy=false) -%}
+{% for candidate in labels if not manual and (name == candidate or name.endswith(' ' ~ candidate)) -%}
+{% set match.found = true -%}
+{% for prefix in [[ aliases('circuit.hc1') ]] if (' ' ~ name).endswith(' ' ~ prefix ~ ' ' ~ candidate) -%}
+{% set match.legacy = true -%}
+{% endfor -%}
+{% endfor -%}
+{% if match.found -%}
+{% set matches.ids = matches.ids + [eid] -%}
+{% if not match.legacy -%}
+{% set matches.current = matches.current + [eid] -%}
+{% endif -%}
+{% endif -%}
+{% endfor -%}
+{% if matches.ids | length > 1 and matches.current | length == 1 -%}
+{% set matches.ids = matches.current -%}
+{% endif -%}
+{% if matches.ids | length == 1 -%}
+{% set ns.found = dict(ns.found, **{key: matches.ids[0]}) -%}
+{% else -%}
+{% set ns.errors = ns.errors + [key ~ ' (' ~ label ~ ') — ' ~ (matches.ids | join(', ') or [[ quote('dashboard.not_found') ]])] -%}
+{% endif -%}
+{% endfor -%}
+{% if ns.errors -%}
+[[ text('dashboard.overrides_hint') ]]
+[[ text('dashboard.example_override') ]]: {% raw %}{% set overrides = {'outside': 'sensor.mein_aussenfuehler'} %}{% endraw %}
+{{ ns.errors | join('\n') }}
+{% else -%}
+{% set e = ns.found -%}
+
+{# Use local labels even when the registry adds the node and subdevice names. #}
+{% macro short(k) -%}
+{{ {'vito_hour':[[ quote('dashboard.starts_1_h') ]],'vito_day':[[ quote('dashboard.starts_24_h') ]],'vito_minutes':[[ quote('dashboard.runtime_per_start_24_h') ]],
+    'vito_quality':[[ quote('dashboard.success_rate_since_boot') ]],'vito_errors':[[ quote('dashboard.errors_since_boot') ]],'burner':[[ quote('dashboard.burner_active') ]],
+    'normal':[[ quote('dashboard.room_target_short') ]],'tank_target':[[ quote('dashboard.dhw_target') ]],'kwh':[[ quote('dashboard.heat_since_boot') ]],'error':[[ quote('dashboard.error_code') ]],
+    'kw':[[ quote('dashboard.output') ]],'vito_group':[[ quote('dashboard.area') ]],'vito_weekday':[[ quote('dashboard.day_of_week') ]],'vito_draft':[[ quote('dashboard.draft') ]],
+    'dhw':[[ quote('circuit.dhw') ]],'set_reduced':[[ quote('dashboard.reduced') ]],'set_slope':[[ quote('dashboard.slope') ]],'set_level':[[ quote('dashboard.level') ]],'link':'Optolink','return_temp':[[ quote('dashboard.return_temperature') ]]
+   }.get(k, wanted[k][1][0]) }}
+{%- endmacro -%}
+{% macro group(title, icon, keys, chart="") %}
+      - type: grid
+        cards:
+          - type: heading
+            heading: {{ title | tojson }}
+            icon: mdi:{{ icon }}
+{{ chart }}
+          - type: entities
+            show_header_toggle: false
+            entities:
+{% for key in keys %}
+              - entity: {{ e[key] }}
+                name: {{ short(key) | tojson }}
+{% endfor %}
+{% endmacro -%}
+{% macro gate() %}
+            conditions:
+              - entity: {{ e.link }}
+                state: "on"
+              - entity: {{ e.unlock }}
+                state: "on"
+{% endmacro -%}
+{# Render one chart implementation only. Fetch recorder aggregates in both modes. #}
+{% macro trend(title, lines, days=1, period='5minute', stacked=false, ranges=false, burner_axes=false) %}
+{% set bar = period != '5minute' %}
+{% if dashboard_options.apexcharts %}
+          - type: custom:apexcharts-card
+            grid_options:
+              columns: 12
+              rows: {{ 4 if dashboard_options.compact_mode else 5 }}
+{% if ranges %}
+            range_selector:
+              type: buttons
+              align: center
+              default: d14
+              presets:
+{% for preset,label,duration,bucket in [('d7',[[ quote('dashboard.7_d') ]],'7d','day'),('d14',[[ quote('dashboard.14_d') ]],'14d','day'),('d30',[[ quote('dashboard.30_d') ]],'30d','day'),('m12',[[ quote('dashboard.12_m') ]],'12mo','month')] %}
+                - name: {{ preset }}
+                  label: {{ label | tojson }}
+                  config:
+                    graph_span: {{ duration }}
+                    span: {end: {{ bucket }}}
+                    all_series_config:
+                      statistics: {type: change, period: {{ bucket }}}
+{% endfor %}
+{% endif %}
+            graph_span: {{ '12mo' if period == 'month' else (days ~ 'd' if bar else '24h') }}
+            update_interval: {{ '1h' if period == 'month' else ('15min' if bar else '5min') }}
+{% if bar %}
+            span:
+              end: {{ period }}
+{% endif %}
+{% if stacked %}
+            stacked: true
+{% endif %}
+            header:
+              show: true
+              show_states: false
+              title: {{ title | tojson }}
+{% if burner_axes %}
+            yaxis:
+              - id: starts
+                min: 0
+                max: "~4"
+                align_to: 4
+                decimals: 0
+                apex_config:
+                  tickAmount: 4
+                  title: {text: [[ quote('dashboard.starts') ]]}
+              - id: hours
+                opposite: true
+                min: 0
+                max: "~24"
+                decimals: 1
+                apex_config:
+                  title: {text: h}
+{% endif %}
+            apex_config:
+              chart:
+                animations: {enabled: false}
+                toolbar: {show: false}
+              dataLabels: {enabled: false}
+              markers: {size: 0}
+              legend:
+                show: {{ 'true' if lines|length > 1 else 'false' }}
+            series:
+{% for key,label,color in lines %}
+              - entity: {{ e[key] }}
+                name: {{ label | tojson }}
+                type: {{ 'column' if bar else 'line' }}
+                color: "var(--{{ color }}-color)"
+{% if burner_axes %}
+                yaxis_id: {{ key }}
+{% if key == 'hours' %}
+                unit: h
+{% endif %}
+{% endif %}
+                show: {legend_value: false}
+                statistics:
+                  type: {{ 'change' if bar else 'mean' }}
+                  period: {{ period }}
+{% if not bar %}
+                curve: straight
+                stroke_width: 2
+                extend_to: false
+{% endif %}
+{% endfor %}
+{% else %}
+          - type: statistics-graph
+            title: {{ title | tojson }}
+            days_to_show: {{ days }}
+            period: {{ period }}
+            chart_type: {{ 'bar' if bar else 'line' }}
+            stat_types: [{{ 'change' if bar else 'mean' }}]
+            entities:
+{% for key,label,color in lines %}
+              - entity: {{ e[key] }}
+                name: {{ label | tojson }}
+{% endfor %}
+{% endif %}
+{% endmacro -%}
+{% macro heading(title,icon) %}
+      - type: grid
+        cards:
+          - type: heading
+            heading: {{ title | tojson }}
+            icon: mdi:{{ icon }}
+{% endmacro -%}
+{% macro tiles(items) %}
+{% for key,label,icon in items %}
+          - type: tile
+            entity: {{ e[key] }}
+            name: {{ label | tojson }}
+            icon: mdi:{{ icon }}
+            color: {{ {'boiler':'orange','tank':'blue','gas_h':'orange','gas_w':'blue','gas_total':'deep-orange','electric_today':'amber','return_temp':'teal','kw':'orange','flow':'teal'}.get(key,'state') }}
+{% if key in ['tank','tank_target','boiler','target'] and not dashboard_options.compact_mode %}
+            vertical: true
+            grid_options: {columns: 6, rows: 2}
+{% else %}
+            grid_options: {columns: 6, rows: 1}
+{% endif %}
+{% endfor %}
+{% endmacro -%}
+{% set temps = [('boiler',[[ quote('dashboard.boiler') ]],'orange'),('target',[[ quote('dashboard.target') ]],'amber'),('return_temp',[[ quote('dashboard.return_temperature') ]],'teal'),('tank',[[ quote('dashboard.cylinder') ]],'blue')] %}
+{% set gas = [('gas_h',[[ quote('dashboard.space_heating') ]],'orange'),('gas_w',[[ quote('circuit.dhw') ]],'blue')] %}
+{% set compact = dashboard_options.compact_mode %}
+title: Vitodens
+views:
+  - title: [[ quote('dashboard.overview') ]]
+    path: uebersicht
+    icon: mdi:home-thermometer-outline
+    type: sections
+    max_columns: 3
+    badges:
+{% for key,label,icon in [('link','Optolink','lan-connect'),('burner',[[ quote('dashboard.burner') ]],'fire'),('outside',[[ quote('dashboard.outside') ]],'weather-partly-cloudy'),('mode',[[ quote('entity.operating_mode') ]],'radiator'),('unlock',[[ quote('dashboard.write_access') ]],'lock-outline')] %}
+      - type: entity
+        entity: {{ e[key] }}
+        icon: mdi:{{ icon }}
+        name: {{ label | tojson }}
+        show_name: true
+        show_state: true
+        tap_action: {action: more-info}
+{% endfor %}
+    sections:
+{{ heading([[ quote('dashboard.heating_operation') ]],'radiator') }}
+{% for key,state,color,icon,msg in [('link','state_not','amber','lan-disconnect',[[ quote('dashboard.optolink_offline') ]]), ('fault','state','red','alert-circle-outline',[[ quote('entity.burner_fault') ]]),('vito_cycling','state','amber','alert-outline',[[ quote('entity.frequent_cycling') ]])] %}
+          - type: tile
+            entity: {{ e[key] }}
+            name: {{ msg | tojson }}
+            icon: mdi:{{ icon }}
+            color: {{ color }}
+            hide_state: true
+            grid_options: {columns: 12, rows: 1}
+            visibility:
+              - condition: state
+                entity: {{ e[key] }}
+                {{ state }}: "on"
+{% endfor %}
+{{ tiles([('boiler',[[ quote('dashboard.boiler') ]],'water-boiler'),('target',[[ quote('dashboard.target') ]],'target'),('return_temp',[[ quote('dashboard.return_temperature') ]],'thermometer-chevron-down'),('kw',[[ quote('dashboard.output') ]],'fire')]) }}
+{% if not compact %}
+{{ tiles([('flow',[[ quote('dashboard.flow_rate') ]],'waves'),('normal',[[ quote('dashboard.room_target_short') ]],'home-thermometer-outline')]) }}
+{% endif %}
+{% if not compact %}
+{% for key,name in [('modulation',[[ quote('dashboard.burner') ]]),('pump',[[ quote('dashboard.pump') ]])] %}
+          - type: gauge
+            entity: {{ e[key] }}
+            name: {{ name | tojson }}
+            min: 0
+            max: 100
+            grid_options: {columns: 6, rows: 3}
+{% endfor %}
+{% endif %}
+{{ heading([[ quote('circuit.dhw') ]],'water-thermometer') }}
+{{ tiles([('tank',[[ quote('dashboard.cylinder') ]],'water'),('tank_target',[[ quote('dashboard.target') ]],'target'),('charge',[[ quote('dashboard.charging') ]],'pump'),('circ',[[ quote('circuit.circulation') ]],'sync')]) }}
+          - type: heading
+            heading: [[ quote('dashboard.consumption_today') ]]
+            grid_options: {columns: 12, rows: 1}
+            icon: mdi:meter-gas
+{{ tiles([('gas_total',[[ quote('dashboard.total_gas') ]],'meter-gas'),('electric_today',[[ quote('dashboard.electricity') ]],'lightning-bolt'),('gas_h',[[ quote('dashboard.space_heating') ]],'radiator'),('gas_w',[[ quote('circuit.dhw') ]],'water')]) }}
+{% if not compact %}
+{{ heading([[ quote('dashboard.temperatures') ]],'chart-line') }}
+{{ trend([[ quote('dashboard.history_24_hours') ]],temps) }}
+          - type: heading
+            heading: [[ quote('entity.burner_starts') ]]
+            grid_options: {columns: 12, rows: 1}
+            icon: mdi:counter
+{{ tiles([('vito_hour',[[ quote('dashboard.last_hour') ]],'clock-outline'),('vito_day',[[ quote('dashboard.24_hours') ]],'calendar-today')]) }}
+{% endif %}
+{% if dashboard_options.show_energy %}
+  - title: [[ quote('dashboard.energy') ]]
+    path: statistik
+    icon: mdi:chart-bar
+    type: sections
+    max_columns: 3
+    sections:
+{% for title,icon,key,lines in [([[ quote('dashboard.gas') ]],'meter-gas','gas_total',gas),([[ quote('entity.electricity') ]],'lightning-bolt','electric_today',[('electric_today',[[ quote('dashboard.electricity') ]],'amber')]),([[ quote('dashboard.heat') ]],'radiator','kwh',[('kwh',[[ quote('dashboard.heat') ]],'teal')])] %}
+{{ heading(title,icon) }}
+{% for period,label in [('day',[[ quote('dashboard.today') ]]),('month',[[ quote('dashboard.month') ]])] %}
+          - type: statistic
+            grid_options: {columns: 6, rows: 2}
+            entity: {{ e[key] }}
+            name: {{ label | tojson }}
+            stat_type: change
+            period:
+              calendar:
+                period: {{ period }}
+{% endfor %}
+{{ trend(title if dashboard_options.apexcharts else title ~ ' · ' ~ [[ quote('dashboard.14_days') ]],lines,14,'day',key=='gas_total',true) }}
+{% if key=='gas_total' and not compact %}
+          - type: markdown
+            content: |-
+              {% raw %}{% set h = states('{% endraw %}{{ e.gas_h }}{% raw %}')|float(-1) %}
+              {% set w = states('{% endraw %}{{ e.gas_w }}{% raw %}')|float(-1) %}
+              {% set same_unit = state_attr('{% endraw %}{{ e.gas_h }}{% raw %}', 'unit_of_measurement') == state_attr('{% endraw %}{{ e.gas_w }}{% raw %}', 'unit_of_measurement') %}
+              **[[ text('dashboard.hot_water_share_today') ]]** · {{ (100 * w / (h + w))|round(1) ~ ' %' if same_unit and h >= 0 and w >= 0 and h + w > 0 else '—' }}{% endraw %}
+{% if not dashboard_options.apexcharts %}
+{{ trend([[ quote('dashboard.gas_12_months') ]],gas,365,'month',true) }}
+{% endif %}
+          - type: heading
+            heading: [[ quote('dashboard.gas_and_outdoor_temperature') ]]
+            grid_options: {columns: 12, rows: 1}
+            icon: mdi:compare-horizontal
+{% for source,stat,icon in [('gas_total','change','meter-gas'),('outside','mean','thermometer')] %}
+{% for offset,label in [(0,[[ quote('dashboard.last_7_days') ]]),(-168,[[ quote('dashboard.prior_7_days') ]])] %}
+          - type: statistic
+            name: {{ label | tojson }}
+            icon: mdi:{{ icon }}
+            entity: {{ e[source] }}
+            stat_type: {{ stat }}
+            grid_options: {columns: 6, rows: 2}
+            period:
+              rolling_window:
+                duration: {hours: 168}
+                offset: {hours: {{ offset }}}
+{% endfor %}
+{% endfor %}
+{% elif key=='kwh' and not compact %}
+{{ trend([[ quote('dashboard.heat_output_24_hours') ]],[('kw',[[ quote('dashboard.output') ]],'teal')]) }}
+{% elif key=='electric_today' %}
+          - type: entities
+            title: [[ quote('dashboard.meter_readings') ]]
+            show_header_toggle: false
+            entities:
+{% for k in ['gas_total','gas_h','gas_w','electric_today','kwh','vito_efficiency'] %}
+              - entity: {{ e[k] }}
+                name: {{ short(k) | tojson }}
+{% endfor %}
+{% endif %}
+{% endfor %}
+{% endif %}
+  - title: [[ quote('dashboard.heating_operation') ]]
+    path: betrieb
+    icon: mdi:radiator
+    type: sections
+    max_columns: 3
+    sections:
+{{ group([[ quote('dashboard.heating_circuit_1') ]],'radiator',['mode','normal','reduced','slope','level','eco','party','outside'],
+         chart=trend([[ quote('dashboard.temperatures_24_hours') ]],temps)) }}
+{{ group([[ quote('dashboard.boiler_and_hydraulics') ]],'water-thermometer',['boiler','target','return_temp','exhaust','kw','flow','pump','burner','modulation'],
+         chart=trend([[ quote('dashboard.burner_and_pump_24_hours') ]],[('modulation',[[ quote('dashboard.modulation') ]],'orange'),('pump',[[ quote('dashboard.pump') ]],'teal')])) }}
+          - type: markdown
+            content: |-
+              {% raw %}{% set hot = states('{% endraw %}{{ e.boiler }}{% raw %}') %}
+              {% set cold = states('{% endraw %}{{ e.return_temp }}{% raw %}') %}
+              {% set unit = state_attr('{% endraw %}{{ e.boiler }}{% raw %}', 'unit_of_measurement') %}
+              {% set other = state_attr('{% endraw %}{{ e.return_temp }}{% raw %}', 'unit_of_measurement') %}
+              **[[ text('dashboard.temperature_spread') ]]** · {{ (((hot|float - cold|float) / (1.8 if unit == '°F' else 1))|round(1)) ~ ' K' if is_number(hot) and is_number(cold) and unit == other and unit in ['°F','°C'] else '—' }}{% endraw %}
+{% set burner_chart %}
+{% if dashboard_options.apexcharts %}
+{{ trend([[ quote('dashboard.burner_7_days') ]],[('starts',[[ quote('entity.burner_starts') ]],'orange'),('hours',[[ quote('dashboard.burner_runtime') ]],'blue')],7,'day',burner_axes=true) }}
+{% else %}
+{{ trend([[ quote('dashboard.burner_starts_7_days') ]],[('starts',[[ quote('entity.burner_starts') ]],'orange')],7,'day') }}
+{% if not compact %}
+{{ trend([[ quote('dashboard.burner_runtime_7_days') ]],[('hours',[[ quote('dashboard.burner_runtime') ]],'blue')],7,'day') }}
+{% endif %}
+{% endif %}
+{% endset %}
+{{ group([[ quote('dashboard.operating_statistics') ]],'chart-timeline-variant',['vito_hour','vito_day','vito_minutes','vito_cycling','starts','hours'],
+         chart=burner_chart) }}
+{{ group([[ quote('circuit.dhw') ]],'water',['tank','tank_target','charge','circ']) }}
+  - title: [[ quote('dashboard.controls') ]]
+    path: steuerung
+    icon: mdi:tune
+    type: sections
+    max_columns: 3
+    sections:
+{% macro automation(key,title,icon,details) %}
+      - type: grid
+        column_span: 3
+        cards:
+          - type: heading
+            heading: {{ title | tojson }}
+            grid_options: {columns: full, rows: auto}
+            icon: mdi:{{ icon }}
+          - type: vertical-stack
+            grid_options: {columns: 12, rows: auto}
+            cards:
+              - type: markdown
+                content: {{ details | tojson }}
+{% if bindings.get(key) %}
+              - type: tile
+                entity: {{ bindings[key] }}
+                name: {{ title | tojson }}
+                tap_action:
+                  action: more-info
+                icon_tap_action:
+                  action: more-info
+{% else %}
+              - type: button
+                name: [[ quote('dashboard.import_blueprint') ]]
+                icon: mdi:download-outline
+                icon_height: 32px
+                tap_action:
+                  action: url
+                  url_path: https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FBusinessDirt%2Fesphome-vitodens%2Fblob%2Fmain%2Fsrc%2Fhome-assistant%2Fgenerated%2F[[ locale ]]%2F{{ key }}.yaml
+{% endif %}
+{% if key == 'holiday' and bindings.get('departure') and bindings.get('arrival') and bindings.get('snapshot') %}
+              - type: markdown
+                title: [[ quote('dashboard.holiday_status') ]]
+                content: |-
+                  {% raw %}{% set start = as_timestamp(states('{% endraw %}{{ bindings.departure }}{% raw %}'), 0) | int %}
+                  {% set end = as_timestamp(states('{% endraw %}{{ bindings.arrival }}{% raw %}'), 0) | int %}
+                  {% set saved = states('{% endraw %}{{ bindings.snapshot }}{% raw %}') %}
+                  {% set button = '{% endraw %}{{ bindings.get('return_button','') }}{% raw %}' %}
+                  {% set target = '{% endraw %}{{ bindings.get('away_helper','') }}{% raw %}' %}
+                  {% set enabled = '{% endraw %}{{ bindings.get('holiday','') }}{% raw %}' %}
+                  {% set clock = as_timestamp(now()) %}
+                  {% set p = saved.split('|') %}
+                  {% set active = p | length in [4,6] and p[0] == 'active' %}
+                  {% set due = p[4] | int(0) if active and p | length == 6 else end %}
+                  {% set since = p[5] | int(0) if active and p | length == 6 else start %}
+                  {% set early = button and since < as_timestamp(states(button), 0) <= clock %}
+                  {% set mins = (((due if active else start) - clock) / 60) | round(0, 'ceil') | int %}
+                  {% if not enabled or not is_state(enabled, 'on') %}
+                  <ha-icon icon="mdi:alert-outline"></ha-icon> [[ text('dashboard.automation_inactive_automatic_return_unavailable') ]]
+                  {% endif %}
+                  {% if saved.startswith('pending|') %}
+                  **[[ text('dashboard.change_unconfirmed') ]]** · [[ text('dashboard.check_the_target_and_write_lock') ]]
+                  {% elif active %}
+                  **[[ text('dashboard.holiday_active') ]]** · {{ p[3] }} °C → {{ p[2] }} °C
+
+                  {% if due <= since or (p | length == 4 and p[1] != 'trip-' ~ start) %}
+                  [[ text('dashboard.check_travel_dates') ]]
+                  {% elif early or clock >= due %}
+                  [[ text('dashboard.return_requested_awaiting_confirmation') ]]
+                  {% else %}
+                  [[ text('dashboard.return') ]] · {{ due | timestamp_custom('%d.%m.%Y %H:%M') }}
+                  {% endif %}
+
+                  [[ text('dashboard.schedule_changes_apply_to_the_next_trip_only') ]]
+                  {% elif saved in ['unknown','unavailable'] %}
+                  [[ text('dashboard.incomplete_data') ]]
+                  {% elif start <= 0 or end <= start %}
+                  [[ text('dashboard.no_trip_planned') ]]
+                  {% elif saved == 'done-trip-' ~ start or clock >= end %}
+                  [[ text('dashboard.trip_finished') ]]
+                  {% elif target and not (12 <= states(target) | float(-1) <= 22) %}
+                  [[ text('dashboard.check_holiday_target') ]]
+                  {% elif clock >= start %}
+                  [[ text('dashboard.departure_due_setback_not_yet_active') ]]
+                  {% else %}
+                  **[[ text('dashboard.trip_scheduled') ]]**
+                  {% endif %}
+                  {% if (active and not early and due > clock and due > since) or
+                        (not active and start > clock and end > start and (saved == '' or
+                        (saved.startswith('done-') and saved != 'done-trip-' ~ start))) %}
+
+                  {{ [[ quote('dashboard.return_in') ]] if active else [[ quote('dashboard.departure_in') ]] }} **{{ mins // 1440 }} d · {{ mins % 1440 // 60 }} h · {{ mins % 60 }} min**
+                  {% endif %}{% endraw %}
+{% endif %}
+{% if key == 'alerts' or (bindings.get('departure') and bindings.get('arrival') and bindings.get('snapshot')) %}
+          - type: vertical-stack
+            grid_options: {columns: 12, rows: auto}
+            cards:
+{% if key == 'alerts' %}
+{% if dashboard_options.auto_entities %}
+              - type: custom:auto-entities
+                card:
+                  type: entities
+                  title: [[ quote('dashboard.active_alerts') ]]
+                  show_header_toggle: false
+                filter:
+                  include:
+{% for sensor,ok in [('link','on'),('fault','off'),('vito_cycling','off')] %}
+                    - entity_id: {{ e[sensor] }}
+                      options: {name: {{ short(sensor) | tojson }}}
+                      not:
+                        state: "{{ ok }}"
+{% endfor %}
+                else:
+                  type: markdown
+                  content: |-
+                    <ha-icon icon="mdi:check-circle-outline"></ha-icon> [[ text('dashboard.no_active_alerts') ]]
+{% else %}
+              - type: markdown
+                title: [[ quote('dashboard.active_alerts') ]]
+                content: |-
+                  {% raw %}{% set link = states('{% endraw %}{{ e.link }}{% raw %}') %}
+                  {% set fault = states('{% endraw %}{{ e.fault }}{% raw %}') %}
+                  {% set cycling = states('{% endraw %}{{ e.vito_cycling }}{% raw %}') %}
+                  {% if link != 'on' %}
+                  <ha-icon icon="mdi:alert-outline"></ha-icon> [[ text('dashboard.optolink_offline') ]] · [[ text('dashboard.values_may_be_stale') ]]
+                  {% endif %}
+                  {% if fault == 'on' %}
+                  <ha-icon icon="mdi:alert-circle-outline"></ha-icon> [[ text('entity.burner_fault') ]] · [[ text('dashboard.check_the_fault_code_on_the_boiler') ]]
+                  {% endif %}
+                  {% if cycling == 'on' %}
+                  <ha-icon icon="mdi:alert-outline"></ha-icon> [[ text('entity.frequent_cycling') ]]
+                  {% endif %}
+                  {% if link == 'on' and fault == 'off' and cycling == 'off' %}
+                  <ha-icon icon="mdi:check-circle-outline"></ha-icon> [[ text('dashboard.no_active_alerts') ]]
+                  {% elif link == 'on' and (fault not in ['on','off'] or cycling not in ['on','off']) %}
+                  [[ text('dashboard.incomplete_data') ]]
+                  {% endif %}{% endraw %}
+{% endif %}
+{% elif bindings.get('departure') and bindings.get('arrival') and bindings.get('snapshot') %}
+              - type: entities
+                title: [[ quote('dashboard.plan_a_trip') ]]
+                show_header_toggle: false
+                entities:
+{% for helper,label in [('departure',[[ quote('dashboard.departure') ]]),('arrival',[[ quote('dashboard.return') ]]),('away_helper',[[ quote('dashboard.target_c') ]])] if bindings.get(helper) %}
+                  - entity: {{ bindings[helper] }}
+                    name: {{ label | tojson }}
+{% endfor %}
+{% endif %}
+{% endif %}
+          - type: vertical-stack
+            grid_options: {columns: 12, rows: auto}
+            cards:
+              - type: entities
+                show_header_toggle: false
+                entities:
+{% for sensor in (['link','fault','vito_cycling'] if key=='alerts' else ['normal','status']) %}
+                  - entity: {{ e[sensor] }}
+                    name: {{ short(sensor) | tojson }}
+{% endfor %}
+{% if key=='holiday' and not (bindings.get('departure') and bindings.get('arrival') and bindings.get('snapshot')) %}
+{% for helper in ['departure','arrival','snapshot'] if bindings.get(helper) %}
+                  - entity: {{ bindings[helper] }}
+                    type: simple-entity
+                    name: {{ {'departure':[[ quote('dashboard.departure') ]],'arrival':[[ quote('dashboard.return') ]],'snapshot':[[ quote('dashboard.holiday_status') ]]}[helper] | tojson }}
+{% endfor %}
+{% endif %}
+{% if key == 'holiday' and bindings.get('departure') and bindings.get('arrival') and bindings.get('snapshot') %}
+{% if bindings.get('return_button') and bindings.get('holiday') %}
+              - type: button
+                name: [[ quote('dashboard.return_now') ]]
+                icon: mdi:home-import-outline
+                icon_height: 30px
+                tap_action:
+                  action: perform-action
+                  perform_action: input_button.press
+                  target:
+                    entity_id: {{ bindings.return_button }}
+                  confirmation:
+                    text: [[ quote('dashboard.confirm_return') ]]
+                hold_action:
+                  action: none
+{% endif %}
+{% endif %}
+{% endmacro %}
+{% if dashboard_options.show_automations %}
+{{ automation('holiday',[[ quote('dashboard.holiday') ]],'beach',[[ quote('dashboard.holiday_description') ]]) }}
+{% endif %}
+{{ group([[ quote('dashboard.write_access') ]],'lock-outline',['link','status','unlock']) }}
+          - type: markdown
+            content: [[ quote('dashboard.unlock_notice') ]]
+{{ group([[ quote('dashboard.schedules') ]],'calendar-clock',['vito_group','vito_weekday','read_day','vito_plan','vito_draft']) }}
+          - type: conditional
+            grid_options: {columns: 12, rows: auto}
+{{ gate() }}
+            card:
+              type: button
+              icon_height: 30px
+              entity: {{ e.apply_day }}
+              name: {{ short('apply_day') | tojson }}
+              tap_action:
+                action: perform-action
+                perform_action: button.press
+                target:
+                  entity_id: {{ e.apply_day }}
+                confirmation:
+                  text: [[ quote('dashboard.confirm_schedule') ]]
+              hold_action:
+                action: none
+      - type: grid
+        cards:
+          - type: heading
+            heading: [[ quote('dashboard.heating_and_dhw') ]]
+            icon: mdi:thermostat
+          - type: conditional
+            grid_options: {columns: 12, rows: auto}
+{{ gate() }}
+            card:
+              type: vertical-stack
+              cards:
+                - type: thermostat
+                  entity: {{ e.heat }}
+                  name: {{ short('heat') | tojson }}
+                - type: entities
+                  show_header_toggle: false
+                  entities:
+{% for key in ['dhw','set_mode','set_reduced','set_eco','set_party','set_slope','set_level'] %}
+                    - entity: {{ e[key] }}
+                      name: {{ short(key) | tojson }}
+{% endfor %}
+          - type: tile
+            entity: {{ e.normal }}
+            name: {{ short('normal') | tojson }}
+          - type: tile
+            entity: {{ e.tank_target }}
+            name: {{ short('tank_target') | tojson }}
+{% if dashboard_options.show_automations %}
+{{ automation('alerts',[[ quote('dashboard.alerts') ]],'bell-outline',[[ quote('dashboard.alerts_description') ]]) }}
+{% endif %}
+{% if dashboard_options.show_diagnostics %}
+  - title: [[ quote('dashboard.diagnostics') ]]
+    path: diagnose
+    icon: mdi:stethoscope
+    type: sections
+    max_columns: 3
+    sections:
+{{ group('Optolink','lan-connect',['link','vito_quality','vito_errors','circuits','scheme']) }}
+{{ group([[ quote('entity.fault_history') ]],'alert-circle-outline',['fault','error','vito_slot','read_error','vito_history']) }}
+{{ group([[ quote('dashboard.consumption') ]],'meter-gas',['gas_enabled','gas_check','gas_button','today_power','vito_electric']) }}
+{% if dashboard_options.auto_entities %}
+{{ heading([[ quote('dashboard.unavailable') ]],'lan-disconnect') }}
+          - type: custom:auto-entities
+            card:
+              type: entities
+              show_header_toggle: false
+            filter:
+              include:
+{% for k,item in e.items() %}
+                - entity_id: {{ item }}
+                  state: unavailable
+                  options: {type: simple-entity, name: {{ short(k) | tojson }}}
+{% endfor %}
+            else:
+              type: markdown
+              content: [[ quote('dashboard.no_unavailable_entities') ]]
+{% endif %}
+{% endif %}
+{% endif %}
+{% endif %}
