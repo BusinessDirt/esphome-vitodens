@@ -10,7 +10,7 @@ from jinja2 import StrictUndefined
 from jinja2.sandbox import ImmutableSandboxedEnvironment
 
 suffix = "-en" if "en" in sys.argv else ""
-labels = json.load(open("tools/en.json")) if suffix else {}
+labels = json.load(open("scripts/en.json")) if suffix else {}
 
 def label(name):
     return labels.get(name, name)
@@ -18,8 +18,8 @@ def label(name):
 
 env = ImmutableSandboxedEnvironment(undefined=StrictUndefined)
 env.tests['search'] = lambda value, pattern: bool(re.search(pattern, value))
-source = open(f'home-assistant/dashboard{suffix}.jinja').read()
-package = yaml.safe_load(open(f'packages/vitodens{suffix}.yaml'))
+source = open(f'src/home-assistant/dashboard{suffix}.jinja').read()
+package = yaml.safe_load(open(f'src/packages/vitodens{suffix}.yaml'))
 names = {}
 for group, items in package.items():
     if not isinstance(items, list):

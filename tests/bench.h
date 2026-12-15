@@ -4,7 +4,7 @@
 #include <deque>
 #include <vector>
 
-#include "../components/vitodens/vitodens.h"
+#include "../src/components/vitodens/vitodens.h"
 using namespace vitodens;
 using Bytes = std::vector<uint8_t>;
 

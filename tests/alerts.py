@@ -10,7 +10,7 @@ class Loader(yaml.SafeLoader):
 
 
 Loader.add_constructor("!input", lambda loader, node: node.value)
-bp = yaml.load(Path("home-assistant/alerts.yaml").read_text(), Loader=Loader)
+bp = yaml.load(Path("src/home-assistant/alerts.yaml").read_text(), Loader=Loader)
 env = NativeEnvironment(undefined=StrictUndefined)
 assert bp["triggers"][0]["for"] == "00:03:00"
 assert bp["blueprint"]["input"]["extra"]["default"] == []
