@@ -1,0 +1,99 @@
+blueprint:
+  name: [[ quote('alerts.title') ]]
+  description: [[ quote('alerts.description') ]]
+  domain: automation
+  input:
+    link:
+      name: [[ quote('entity.optolink_connection') ]]
+      selector:
+        entity:
+          filter:
+            - domain: binary_sensor
+    fault:
+      name: [[ quote('entity.burner_fault') ]]
+      selector:
+        entity:
+          filter:
+            - domain: binary_sensor
+    cycling:
+      name: [[ quote('entity.frequent_cycling') ]]
+      selector:
+        entity:
+          filter:
+            - domain: binary_sensor
+    language:
+      name: [[ quote('alerts.language') ]]
+      default: "[[ locale ]]"
+      selector:
+        select:
+          options: [[ language_options ]]
+    extra:
+      name: [[ quote('alerts.extra') ]]
+      default: []
+      selector:
+        action: {}
+
+mode: parallel
+max: 10
+variables:
+  link: !input link
+  fault: !input fault
+  cycling: !input cycling
+  language: !input language
+triggers:
+  - trigger: state
+    entity_id: !input link
+    to: ["off", "unknown", "unavailable"]
+    for: "00:03:00"
+    id: lost
+  - trigger: state
+    entity_id: !input link
+    to: "on"
+    id: online
+  - trigger: state
+    entity_id:
+      - !input fault
+      - !input cycling
+    to: ["on", "off"]
+    id: changed
+  - trigger: homeassistant
+    event: start
+    id: startup
+actions:
+  - if: "{{ trigger.id == 'startup' }}"
+    then:
+      - delay: "00:03:00"
+  # Reconcile the current states after startup. Never clear a fault on missing data.
+  - repeat:
+      for_each: "{{ [trigger.entity_id] if trigger.id == 'changed' else [link, fault, cycling] }}"
+      sequence:
+        - variables:
+            source: "{{ repeat.item }}"
+            notice: "{{ 'vitodens_' ~ link.split('.')[1] ~ '_' ~ source.split('.')[1] }}"
+            message: >-
+              {{ state_attr(link, 'friendly_name') or link }} ·
+              {% if source == link %}
+                {{ [[ messages('alerts.connection_lost') ]].get(language, [[ quote('alerts.connection_lost') ]]) }}
+              {% elif source == fault %}
+                {{ [[ messages('alerts.burner_fault') ]].get(language, [[ quote('alerts.burner_fault') ]]) }}
+              {% else %}
+                {{ [[ messages('alerts.cycling_notice') ]].get(language, [[ quote('alerts.cycling_notice') ]]) }}
+              {% endif %}
+        - choose:
+            - conditions: >-
+                {{ (source == link and trigger.id in ['lost', 'startup'] and not is_state(link, 'on'))
+                   or (source != link and is_state(source, 'on') and is_state(link, 'on')) }}
+              sequence:
+                - action: persistent_notification.create
+                  data:
+                    notification_id: "{{ notice }}"
+                    title: Vitodens
+                    message: "{{ message }}"
+                - if: "{{ trigger.id in ['lost','changed'] }}"
+                  then: !input extra
+            - conditions: >-
+                {{ is_state(link, 'on') and (source == link or is_state(source, 'off')) }}
+              sequence:
+                - action: persistent_notification.dismiss
+                  data:
+                    notification_id: "{{ notice }}"
