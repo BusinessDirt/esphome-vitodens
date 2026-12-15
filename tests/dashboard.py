@@ -257,3 +257,42 @@ for tpl, measures, units, expected in [
     assert len(keys) == 2
     assert evaluate(tpl,dict(zip(keys,measures)),dict(zip(keys,units))).endswith(expected)
     assert evaluate(tpl,{},{}).endswith('—')
+
+# Match the enhanced layout, including the live templates evaluated by HA.
+for option in ('mushroom', 'apexcharts', 'auto_entities'):
+    source = source.replace(f"'{option}': false", f"'{option}': true")
+enhanced = yaml.safe_load(render())['views']
+trip, lock, _, _, alerts = enhanced[3]['sections']
+mushroom = 'custom:mushroom-template-card'
+holiday = next(c for c in stacked(trip) if c['type'] == mushroom)
+assert holiday['multiline_secondary']
+for section in (trip, alerts):
+    assert stacked(section)[0]['content'].startswith('> ')
+assert lock['cards'][-1]['content'].startswith('> ')
+empty = next(c for c in stacked(alerts) if c['type'] == 'custom:auto-entities')['else']
+assert empty['type'] == 'tile' and empty['hide_state']
+assert names[empty['entity']].endswith(labels['entity.burner_controller_error'])
+assert enhanced[-1]['sections'][-1]['cards'][-1]['else']['content'].startswith('> ')
+
+def field(key):
+    return live(holiday[key]).strip()
+
+assert field('primary') == ui['dashboard.change_unconfirmed']
+assert field('color') == 'amber' and field('icon') == 'mdi:alert-outline'
+data['input_text.trip'] = 'active|trip-100|19|16|2200|110'
+assert ui['dashboard.return_requested_awaiting_confirmation'] in field('secondary')
+assert field('color') == 'teal' and field('icon') == 'mdi:airplane-takeoff'
+data['input_button.back'] = 0
+assert '30 min' in field('secondary') and '16 °C → 19 °C' in field('primary')
+data['input_text.trip'] = ''
+assert '10 min' in field('secondary') and field('icon') == 'mdi:calendar-clock'
+data['automation.b'] = 'off'
+assert ui['dashboard.automation_inactive_automatic_return_unavailable'] in field('secondary')
+assert field('color') == 'amber'
+
+for view, values, unit, expected in [(1, (27, 5), 'kWh', '15.6 %'), (2, (42, 34), '°C', '8.0 K')]:
+    card = next(c for c in cards(enhanced[view]) if c['type'] == mushroom)
+    tpl = card['secondary']
+    keys = re.findall(r"states\('([^']+)'\)", tpl)
+    assert evaluate(tpl, dict(zip(keys, values)), dict.fromkeys(keys, unit)) == expected
+    assert evaluate(tpl, {}, {}) == '—'

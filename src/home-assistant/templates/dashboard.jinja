@@ -1,5 +1,6 @@
 {% set dashboard_options = {
   'apexcharts': false,
+  'mushroom': false,
   'auto_entities': false,
   'compact_mode': false,
   'show_diagnostics': true,
@@ -371,12 +372,21 @@ views:
 {% endfor %}
 {{ trend(title if dashboard_options.apexcharts else title ~ ' · ' ~ [[ quote('dashboard.14_days') ]],lines,14,'day',key=='gas_total',true) }}
 {% if key=='gas_total' and not compact %}
+{% if dashboard_options.mushroom %}
+          - type: custom:mushroom-template-card
+            primary: [[ quote('dashboard.hot_water_share_today') ]]
+            icon: mdi:water-percent
+            color: blue
+            grid_options: {columns: full}
+            secondary: >-
+{% else %}
           - type: markdown
             content: |-
+{% endif %}
               {% raw %}{% set h = states('{% endraw %}{{ e.gas_h }}{% raw %}')|float(-1) %}
               {% set w = states('{% endraw %}{{ e.gas_w }}{% raw %}')|float(-1) %}
               {% set same_unit = state_attr('{% endraw %}{{ e.gas_h }}{% raw %}', 'unit_of_measurement') == state_attr('{% endraw %}{{ e.gas_w }}{% raw %}', 'unit_of_measurement') %}
-              **[[ text('dashboard.hot_water_share_today') ]]** · {{ (100 * w / (h + w))|round(1) ~ ' %' if same_unit and h >= 0 and w >= 0 and h + w > 0 else '—' }}{% endraw %}
+              {% endraw %}{% if not dashboard_options.mushroom %}> **[[ text('dashboard.hot_water_share_today') ]]** · {% endif %}{% raw %}{{ (100 * w / (h + w))|round(1) ~ ' %' if same_unit and h >= 0 and w >= 0 and h + w > 0 else '—' }}{% endraw %}
 {% if not dashboard_options.apexcharts %}
 {{ trend([[ quote('dashboard.gas_12_months') ]],gas,365,'month',true) }}
 {% endif %}
@@ -422,13 +432,22 @@ views:
          chart=trend([[ quote('dashboard.temperatures_24_hours') ]],temps)) }}
 {{ group([[ quote('dashboard.boiler_and_hydraulics') ]],'water-thermometer',['boiler','target','return_temp','exhaust','kw','flow','pump','burner','modulation'],
          chart=trend([[ quote('dashboard.burner_and_pump_24_hours') ]],[('modulation',[[ quote('dashboard.modulation') ]],'orange'),('pump',[[ quote('dashboard.pump') ]],'teal')])) }}
+{% if dashboard_options.mushroom %}
+          - type: custom:mushroom-template-card
+            primary: [[ quote('dashboard.temperature_spread') ]]
+            icon: mdi:thermometer-lines
+            color: orange
+            grid_options: {columns: full}
+            secondary: >-
+{% else %}
           - type: markdown
             content: |-
+{% endif %}
               {% raw %}{% set hot = states('{% endraw %}{{ e.boiler }}{% raw %}') %}
               {% set cold = states('{% endraw %}{{ e.return_temp }}{% raw %}') %}
               {% set unit = state_attr('{% endraw %}{{ e.boiler }}{% raw %}', 'unit_of_measurement') %}
               {% set other = state_attr('{% endraw %}{{ e.return_temp }}{% raw %}', 'unit_of_measurement') %}
-              **[[ text('dashboard.temperature_spread') ]]** · {{ (((hot|float - cold|float) / (1.8 if unit == '°F' else 1))|round(1)) ~ ' K' if is_number(hot) and is_number(cold) and unit == other and unit in ['°F','°C'] else '—' }}{% endraw %}
+              {% endraw %}{% if not dashboard_options.mushroom %}> **[[ text('dashboard.temperature_spread') ]]** · {% endif %}{% raw %}{{ (((hot|float - cold|float) / (1.8 if unit == '°F' else 1))|round(1)) ~ ' K' if is_number(hot) and is_number(cold) and unit == other and unit in ['°F','°C'] else '—' }}{% endraw %}
 {% set burner_chart %}
 {% if dashboard_options.apexcharts %}
 {{ trend([[ quote('dashboard.burner_7_days') ]],[('starts',[[ quote('entity.burner_starts') ]],'orange'),('hours',[[ quote('dashboard.burner_runtime') ]],'blue')],7,'day',burner_axes=true) }}
@@ -460,7 +479,7 @@ views:
             grid_options: {columns: 12, rows: auto}
             cards:
               - type: markdown
-                content: {{ details | tojson }}
+                content: {{ ('> ' ~ details) | tojson }}
 {% if bindings.get(key) %}
               - type: tile
                 entity: {{ bindings[key] }}
@@ -479,9 +498,8 @@ views:
                   url_path: https://my.home-assistant.io/redirect/blueprint_import/?blueprint_url=https%3A%2F%2Fgithub.com%2FBusinessDirt%2Fesphome-vitodens%2Fblob%2F[[ version ]]%2Fsrc%2Fhome-assistant%2Fgenerated%2F[[ locale ]]%2F{{ key }}.yaml
 {% endif %}
 {% if key == 'holiday' and bindings.get('departure') and bindings.get('arrival') and bindings.get('snapshot') %}
-              - type: markdown
-                title: [[ quote('dashboard.holiday_status') ]]
-                content: |-
+{# Each live field is evaluated separately by Home Assistant. #}
+{% set trip_context %}
                   {% raw %}{% set start = as_timestamp(states('{% endraw %}{{ bindings.departure }}{% raw %}'), 0) | int %}
                   {% set end = as_timestamp(states('{% endraw %}{{ bindings.arrival }}{% raw %}'), 0) | int %}
                   {% set saved = states('{% endraw %}{{ bindings.snapshot }}{% raw %}') %}
@@ -495,42 +513,75 @@ views:
                   {% set since = p[5] | int(0) if active and p | length == 6 else start %}
                   {% set early = button and since < as_timestamp(states(button), 0) <= clock %}
                   {% set mins = (((due if active else start) - clock) / 60) | round(0, 'ceil') | int %}
-                  {% if not enabled or not is_state(enabled, 'on') %}
-                  <ha-icon icon="mdi:alert-outline"></ha-icon> [[ text('dashboard.automation_inactive_automatic_return_unavailable') ]]
+                  {% set inactive = not enabled or not is_state(enabled, 'on') %}
+                  {% set pending = saved.startswith('pending|') %}
+                  {% set lines = [] %}
+                  {% if inactive %}
+                    {% set lines = lines + [ [[ quote('dashboard.automation_inactive_automatic_return_unavailable') ]] ] %}
                   {% endif %}
-                  {% if saved.startswith('pending|') %}
-                  **[[ text('dashboard.change_unconfirmed') ]]** · [[ text('dashboard.check_the_target_and_write_lock') ]]
+                  {% if pending %}
+                    {% set title = [[ quote('dashboard.change_unconfirmed') ]] %}
+                    {% set lines = lines + [ [[ quote('dashboard.check_the_target_and_write_lock') ]] ] %}
                   {% elif active %}
-                  **[[ text('dashboard.holiday_active') ]]** · {{ p[3] }} °C → {{ p[2] }} °C
-
-                  {% if due <= since or (p | length == 4 and p[1] != 'trip-' ~ start) %}
-                  [[ text('dashboard.check_travel_dates') ]]
-                  {% elif early or clock >= due %}
-                  [[ text('dashboard.return_requested_awaiting_confirmation') ]]
-                  {% else %}
-                  [[ text('dashboard.return') ]] · {{ due | timestamp_custom('%d.%m.%Y %H:%M') }}
-                  {% endif %}
-
-                  [[ text('dashboard.schedule_changes_apply_to_the_next_trip_only') ]]
+                    {% set title = [[ quote('dashboard.holiday_active') ]] ~ ' · ' ~ p[3] ~ ' °C → ' ~ p[2] ~ ' °C' %}
+                    {% if due <= since or (p | length == 4 and p[1] != 'trip-' ~ start) %}
+                      {% set lines = lines + [ [[ quote('dashboard.check_travel_dates') ]] ] %}
+                    {% elif early or clock >= due %}
+                      {% set lines = lines + [ [[ quote('dashboard.return_requested_awaiting_confirmation') ]] ] %}
+                    {% else %}
+                      {% set lines = lines + [ [[ quote('dashboard.return') ]] ~ ' · ' ~ (due | timestamp_custom('%d.%m.%Y %H:%M'))] %}
+                    {% endif %}
+                    {% set lines = lines + [ [[ quote('dashboard.schedule_changes_apply_to_the_next_trip_only') ]] ] %}
                   {% elif saved in ['unknown','unavailable'] %}
-                  [[ text('dashboard.incomplete_data') ]]
+                    {% set title = [[ quote('dashboard.incomplete_data') ]] %}
                   {% elif start <= 0 or end <= start %}
-                  [[ text('dashboard.no_trip_planned') ]]
+                    {% set title = [[ quote('dashboard.no_trip_planned') ]] %}
                   {% elif saved == 'done-trip-' ~ start or clock >= end %}
-                  [[ text('dashboard.trip_finished') ]]
+                    {% set title = [[ quote('dashboard.trip_finished') ]] %}
                   {% elif target and not (12 <= states(target) | float(-1) <= 22) %}
-                  [[ text('dashboard.check_holiday_target') ]]
+                    {% set title = [[ quote('dashboard.check_holiday_target') ]] %}
                   {% elif clock >= start %}
-                  [[ text('dashboard.departure_due_setback_not_yet_active') ]]
+                    {% set title = [[ quote('dashboard.departure_due') ]] %}
+                    {% set lines = lines + [ [[ quote('dashboard.setback_pending') ]] ] %}
                   {% else %}
-                  **[[ text('dashboard.trip_scheduled') ]]**
+                    {% set title = [[ quote('dashboard.trip_scheduled') ]] %}
                   {% endif %}
                   {% if (active and not early and due > clock and due > since) or
                         (not active and start > clock and end > start and (saved == '' or
                         (saved.startswith('done-') and saved != 'done-trip-' ~ start))) %}
-
-                  {{ [[ quote('dashboard.return_in') ]] if active else [[ quote('dashboard.departure_in') ]] }} **{{ mins // 1440 }} d · {{ mins % 1440 // 60 }} h · {{ mins % 60 }} min**
+                    {% set prefix = [[ quote('dashboard.return_in') ]] if active else [[ quote('dashboard.departure_in') ]] %}
+                    {% set lines = lines + [prefix ~ ' ' ~ (mins // 1440) ~ ' d · ' ~ ((mins % 1440) // 60) ~ ' h · ' ~ (mins % 60) ~ ' min'] %}
                   {% endif %}{% endraw %}
+{% endset %}
+{% if dashboard_options.mushroom %}
+              - type: custom:mushroom-template-card
+                multiline_secondary: true
+                primary: >-
+{{ trip_context }}
+                  {% raw %}{{ title }}{% endraw %}
+                secondary: >-
+{{ trip_context }}
+                  {% raw %}{{ lines | join(' · ') }}{% endraw %}
+{% for field,warning,away,idle in [('icon','mdi:alert-outline','mdi:airplane-takeoff','mdi:calendar-clock'),('color','amber','teal','blue')] %}
+                {{ field }}: >-
+                  {% raw %}{% set enabled = '{% endraw %}{{ bindings.get('holiday','') }}{% raw %}' %}
+                  {% set saved = states('{% endraw %}{{ bindings.snapshot }}{% raw %}') %}
+                  {% set p = saved.split('|') %}
+                  {% if not enabled or not is_state(enabled, 'on') or saved.startswith('pending|') %}
+                    {% endraw %}{{ warning }}{% raw %}
+                  {% elif p | length in [4,6] and p[0] == 'active' %}
+                    {% endraw %}{{ away }}{% raw %}
+                  {% else %}
+                    {% endraw %}{{ idle }}{% raw %}
+                  {% endif %}{% endraw %}
+{% endfor %}
+{% else %}
+              - type: markdown
+                title: [[ quote('dashboard.holiday_status') ]]
+                content: |-
+{{ trip_context }}
+                  {% raw %}> {% if inactive %}<ha-icon icon="mdi:alert-outline"></ha-icon> {% endif %}**{{ title }}**{% if lines %} · {{ lines | join(' · ') }}{% endif %}{% endraw %}
+{% endif %}
 {% endif %}
 {% if key == 'alerts' or (bindings.get('departure') and bindings.get('arrival') and bindings.get('snapshot')) %}
           - type: vertical-stack
@@ -552,9 +603,13 @@ views:
                         state: "{{ ok }}"
 {% endfor %}
                 else:
-                  type: markdown
-                  content: |-
-                    <ha-icon icon="mdi:check-circle-outline"></ha-icon> [[ text('dashboard.no_active_alerts') ]]
+                  type: tile
+                  entity: {{ e.error }}
+                  name: [[ quote('dashboard.no_active_alerts') ]]
+                  icon: mdi:check-circle-outline
+                  hide_state: true
+                  vertical: false
+                  features_position: bottom
 {% else %}
               - type: markdown
                 title: [[ quote('dashboard.active_alerts') ]]
@@ -563,18 +618,18 @@ views:
                   {% set fault = states('{% endraw %}{{ e.fault }}{% raw %}') %}
                   {% set cycling = states('{% endraw %}{{ e.vito_cycling }}{% raw %}') %}
                   {% if link != 'on' %}
-                  <ha-icon icon="mdi:alert-outline"></ha-icon> [[ text('dashboard.optolink_offline') ]] · [[ text('dashboard.values_may_be_stale') ]]
+                  > <ha-icon icon="mdi:alert-outline"></ha-icon> [[ text('dashboard.optolink_offline') ]] · [[ text('dashboard.values_may_be_stale') ]]
                   {% endif %}
                   {% if fault == 'on' %}
-                  <ha-icon icon="mdi:alert-circle-outline"></ha-icon> [[ text('entity.burner_fault') ]] · [[ text('dashboard.check_the_fault_code_on_the_boiler') ]]
+                  > <ha-icon icon="mdi:alert-circle-outline"></ha-icon> [[ text('entity.burner_fault') ]] · [[ text('dashboard.check_the_fault_code_on_the_boiler') ]]
                   {% endif %}
                   {% if cycling == 'on' %}
-                  <ha-icon icon="mdi:alert-outline"></ha-icon> [[ text('entity.frequent_cycling') ]]
+                  > <ha-icon icon="mdi:alert-outline"></ha-icon> [[ text('entity.frequent_cycling') ]]
                   {% endif %}
                   {% if link == 'on' and fault == 'off' and cycling == 'off' %}
-                  <ha-icon icon="mdi:check-circle-outline"></ha-icon> [[ text('dashboard.no_active_alerts') ]]
+                  > <ha-icon icon="mdi:check-circle-outline"></ha-icon> [[ text('dashboard.no_active_alerts') ]]
                   {% elif link == 'on' and (fault not in ['on','off'] or cycling not in ['on','off']) %}
-                  [[ text('dashboard.incomplete_data') ]]
+                  > [[ text('dashboard.incomplete_data') ]]
                   {% endif %}{% endraw %}
 {% endif %}
 {% elif bindings.get('departure') and bindings.get('arrival') and bindings.get('snapshot') %}
@@ -628,7 +683,7 @@ views:
 {% endif %}
 {{ group([[ quote('dashboard.write_access') ]],'lock-outline',['link','status','unlock']) }}
           - type: markdown
-            content: [[ quote('dashboard.unlock_notice') ]]
+            content: [[ ('> ' ~ text('dashboard.unlock_notice')) | tojson ]]
 {{ group([[ quote('dashboard.schedules') ]],'calendar-clock',['vito_group','vito_weekday','read_day','vito_plan','vito_draft']) }}
           - type: conditional
             grid_options: {columns: 12, rows: auto}
@@ -702,7 +757,7 @@ views:
 {% endfor %}
             else:
               type: markdown
-              content: [[ quote('dashboard.no_unavailable_entities') ]]
+              content: [[ ('> ' ~ text('dashboard.no_unavailable_entities')) | tojson ]]
 {% endif %}
 {% endif %}
 {% endif %}
