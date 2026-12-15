@@ -1,5 +1,5 @@
 substitutions:
-  vitodens_ref: main  # Pin to a commit containing the new layout before deployment.
+  vitodens_ref: v5.0.0
   vitodens_language: "de"
 
 packages:
